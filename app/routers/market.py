@@ -123,6 +123,41 @@ async def get_metadata():
 async def get_game_history(game_id: str, days: int = 30):
     return analyzer.get_game_history(game_id=game_id, limit_days=days)
 
+@router.get("/api/game/{game_id}/screenshots")
+def get_game_screenshots_api(
+    game_id: str,
+    limit: int = Query(8, ge=1, le=20),
+    refresh: bool = False,
+):
+    """Fetches real store gameplay screenshots for a game (with SQLite cache)."""
+    from app.crawlers.media_fetcher import fetch_game_screenshots
+
+    conn = get_db_connection()
+    try:
+        row = conn.execute(
+            "SELECT platform, country, store_url FROM snapshots WHERE game_id = ? ORDER BY snapshot_date DESC, id DESC LIMIT 1",
+            (game_id,),
+        ).fetchone()
+        if not row:
+            row = conn.execute(
+                "SELECT platform, country, store_url FROM watchlist WHERE game_id = ? LIMIT 1",
+                (game_id,),
+            ).fetchone()
+    finally:
+        conn.close()
+
+    platform = row["platform"] if row else ""
+    country = row["country"] if row else "us"
+    store_url = row["store_url"] if row else ""
+    return fetch_game_screenshots(
+        game_id=game_id,
+        platform=platform,
+        country=country,
+        store_url=store_url,
+        limit=limit,
+        force_refresh=refresh,
+    )
+
 @router.get("/api/game/{game_id}")
 async def get_game_details_api(game_id: str):
     details = analyzer.get_game_details(game_id)

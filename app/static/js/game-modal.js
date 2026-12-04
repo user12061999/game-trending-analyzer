@@ -251,12 +251,93 @@ async function loadModalLiveOps(gameId, title) {
 }
 
 // --- GAME INTELLIGENCE MODAL ---
+let currentModalScreenshots = [];
+let currentLightboxIdx = 0;
+
+async function loadGameScreenshots(gameId) {
+  const strip = document.getElementById('modalScreenshotsStrip');
+  const badge = document.getElementById('modalScreenshotsSourceBadge');
+  if (!strip) return;
+
+  currentModalScreenshots = [];
+  if (badge) badge.textContent = 'Đang tải...';
+  strip.innerHTML = `
+    <div class="h-28 w-44 rounded-lg bg-slate-800/70 animate-pulse shrink-0"></div>
+    <div class="h-28 w-44 rounded-lg bg-slate-800/70 animate-pulse shrink-0"></div>
+    <div class="h-28 w-44 rounded-lg bg-slate-800/70 animate-pulse shrink-0"></div>
+  `;
+
+  try {
+    const res = await fetch(`/api/game/${encodeURIComponent(gameId)}/screenshots?limit=8`);
+    const data = await res.json();
+    if (currentActiveModalGameId !== gameId) return;
+
+    const shots = Array.isArray(data.screenshots) ? data.screenshots : [];
+    currentModalScreenshots = shots;
+
+    if (shots.length === 0) {
+      if (badge) badge.textContent = 'Không có ảnh';
+      strip.innerHTML = `<p class="text-[11px] text-slate-500 py-2">${escHtml(data.note || 'Chưa lấy được ảnh gameplay cho tựa game này.')}</p>`;
+      return;
+    }
+
+    if (badge) {
+      badge.textContent = `${data.source || 'Store'} · ${shots.length} ảnh`;
+    }
+    strip.innerHTML = shots.map((url, idx) => `
+      <button type="button" onclick="openScreenshotLightbox(${idx})" class="group relative h-28 sm:h-32 shrink-0 rounded-xl overflow-hidden border border-slate-700/80 hover:border-indigo-400 bg-slate-900 cursor-zoom-in transition-all focus:outline-none">
+        <img src="${escHtml(url)}" alt="Gameplay ${idx + 1}" loading="lazy" class="h-full w-auto max-w-[260px] object-cover group-hover:scale-105 transition-transform duration-200" onerror="this.closest('button').style.display='none'">
+      </button>
+    `).join('');
+  } catch (err) {
+    console.error('Error loading screenshots:', err);
+    if (currentActiveModalGameId !== gameId) return;
+    if (badge) badge.textContent = 'Lỗi tải ảnh';
+    strip.innerHTML = '<p class="text-[11px] text-slate-500 py-2">Không tải được ảnh gameplay từ cửa hàng.</p>';
+  }
+}
+
+function openScreenshotLightbox(idx) {
+  if (!currentModalScreenshots.length) return;
+  currentLightboxIdx = (idx + currentModalScreenshots.length) % currentModalScreenshots.length;
+  const lb = document.getElementById('screenshotLightboxModal');
+  const img = document.getElementById('screenshotLightboxImg');
+  const counter = document.getElementById('screenshotLightboxCounter');
+  if (!lb || !img) return;
+  img.src = currentModalScreenshots[currentLightboxIdx];
+  if (counter) counter.textContent = `${currentLightboxIdx + 1} / ${currentModalScreenshots.length}`;
+  lb.classList.remove('hidden');
+  lucide.createIcons();
+}
+
+function stepScreenshotLightbox(delta) {
+  if (!currentModalScreenshots.length) return;
+  openScreenshotLightbox(currentLightboxIdx + delta);
+}
+
+function closeScreenshotLightbox() {
+  document.getElementById('screenshotLightboxModal')?.classList.add('hidden');
+}
+
+window.addEventListener('keydown', (e) => {
+  const lb = document.getElementById('screenshotLightboxModal');
+  if (!lb || lb.classList.contains('hidden')) return;
+  if (e.key === 'Escape') closeScreenshotLightbox();
+  else if (e.key === 'ArrowLeft') stepScreenshotLightbox(-1);
+  else if (e.key === 'ArrowRight') stepScreenshotLightbox(1);
+});
+
 async function openGameModal(gameId) {
+  if (!gameId || gameId === 'undefined' || gameId === 'null') {
+    showToast('Không tìm thấy thông tin tựa game này.');
+    return;
+  }
   currentActiveModalGameId = gameId;
   const modal = document.getElementById('gameDetailModal');
   modal.classList.remove('hidden');
 
   document.getElementById('modalAiResultCard').classList.add('hidden');
+  loadGameScreenshots(gameId);
 
   try {
     const res = await fetch(`/api/game/${encodeURIComponent(gameId)}`);
@@ -337,6 +418,7 @@ async function openGameModal(gameId) {
 }
 
 function closeGameModal() {
+  closeScreenshotLightbox();
   document.getElementById('gameDetailModal').classList.add('hidden');
   if (typeof pausePrototypeGame === 'function') {
     pausePrototypeGame();

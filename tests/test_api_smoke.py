@@ -47,3 +47,31 @@ def test_cdn_scripts_are_pinned():
     for u in urls:
         assert "@latest" not in u, u
         assert re.search(r"[@/]\d+\.\d+\.\d+", u), f"CDN URL without pinned version: {u}"
+
+
+def test_overview_items_include_game_id_and_resolve_details(insert, monkeypatch):
+    import app.main as main
+    monkeypatch.setattr(main.crawl_service, "start_schedule", lambda *a, **k: None)
+    monkeypatch.setattr(main.crawl_service, "catch_up_if_needed", lambda: False)
+    monkeypatch.setattr(main.orchestrator.mobile_radar_crawler, "run_radar_update", lambda: {})
+
+    today = days_ago(0)
+    rec_rising = make_record("m_rising", 2, today, platform="mobile_appstore", country="us", ranking_type="top_grossing")
+    rec_rising["rank_change_day"] = 12
+    rec_new = make_record("m_new", 1, today, platform="mobile_appstore", country="vn", ranking_type="top_free")
+    rec_new["is_new_entry"] = 1
+    rec_steam = make_record("730", 1, today, platform="pc_steam", country="global", ranking_type="most_played")
+    rec_steam["player_count"] = 900000
+
+    insert([rec_rising, rec_new, rec_steam])
+
+    with TestClient(main.app) as client:
+        ov = client.get(f"/api/overview?target_date={today}").json()
+        for bucket in ("rising_games", "new_entries", "top_steam_ccu", "top_mobile_grossing"):
+            items = ov.get(bucket, [])
+            assert items, f"{bucket} unexpectedly empty"
+            for item in items:
+                gid = item.get("game_id")
+                assert gid, f"missing game_id in {bucket}: {item}"
+                detail = client.get(f"/api/game/{gid}").json()
+                assert "error" not in detail and detail["game"]["game_id"] == gid

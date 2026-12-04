@@ -75,7 +75,7 @@ class TrendAnalyzer:
 
         # Top Rising / Breakout Games (Rank surge > 0, sorted by rank_change_day DESC)
         cursor.execute("""
-        SELECT title, developer, platform, country, ranking_type, rank, rank_change_day, icon_url, genre
+        SELECT game_id, title, developer, platform, country, ranking_type, rank, rank_change_day, icon_url, genre
         FROM snapshots
         WHERE snapshot_date = ? AND rank_change_day > 0
         ORDER BY rank_change_day DESC
@@ -85,7 +85,7 @@ class TrendAnalyzer:
 
         # Top New Entries (Games that entered top ranks for the first time)
         cursor.execute("""
-        SELECT title, developer, platform, country, ranking_type, rank, icon_url, genre
+        SELECT game_id, title, developer, platform, country, ranking_type, rank, icon_url, genre
         FROM snapshots
         WHERE snapshot_date = ? AND is_new_entry = 1
         ORDER BY rank ASC
@@ -95,7 +95,7 @@ class TrendAnalyzer:
 
         # Top Steam CCU (Current Concurrent Users)
         cursor.execute("""
-        SELECT title, developer, rank, player_count, estimated_downloads, icon_url, genre, store_url, platform, price, country
+        SELECT game_id, title, developer, rank, player_count, estimated_downloads, icon_url, genre, store_url, platform, price, country
         FROM snapshots
         WHERE snapshot_date = ? AND platform = 'pc_steam' AND ranking_type = 'most_played'
         ORDER BY player_count DESC
@@ -105,7 +105,7 @@ class TrendAnalyzer:
 
         # Top Mobile Grossing Global/US
         cursor.execute("""
-        SELECT title, developer, platform, country, rank, score, icon_url, genre, store_url, price, ranking_type
+        SELECT game_id, title, developer, platform, country, rank, score, icon_url, genre, store_url, price, ranking_type
         FROM snapshots
         WHERE snapshot_date = ? AND ranking_type = 'top_grossing'
         ORDER BY rank ASC

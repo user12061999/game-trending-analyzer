@@ -195,6 +195,17 @@ def init_db():
     ON mmp_postbacks(received_at, network_name);
     """)
 
+    # Cached real store screenshots per game_id
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS game_media_cache (
+        game_id TEXT PRIMARY KEY,
+        platform TEXT,
+        screenshots_json TEXT NOT NULL,
+        source TEXT,
+        updated_at TEXT NOT NULL
+    );
+    """)
+
     conn.commit()
     conn.close()
 
