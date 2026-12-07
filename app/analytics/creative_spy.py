@@ -108,7 +108,10 @@ class CreativeSpy:
     """Provides mobile ad intelligence, archetype benchmarking, and script generator."""
 
     def __init__(self):
-        self.archetypes = CREATIVE_ARCHETYPES
+        self.archetypes = [{**a, "avg_ctr": "N/A", "avg_cvr": "N/A",
+                            "cpi_impact": "Chưa có dữ liệu chiến dịch để đo hiệu quả.",
+                            "source_url": None, "last_verified_at": None, "data_source": "reference_template"}
+                           for a in CREATIVE_ARCHETYPES]
 
     def get_all_archetypes(self, genre: Optional[str] = None, network: Optional[str] = None) -> List[Dict[str, Any]]:
         """Filters creative archetypes by target genre or ad network."""

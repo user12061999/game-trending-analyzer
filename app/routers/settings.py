@@ -70,7 +70,8 @@ async def analyze_game_ai(request: Request):
     custom_key = payload.get("api_key")
     if not game_id:
         return {"error": "Thiếu game_id"}
-    details = analyzer.get_game_details(game_id)
+    details = analyzer.get_game_details(game_id, platform=payload.get("platform"), country=payload.get("country"),
+                                        ranking_type=payload.get("ranking_type"), target_date=payload.get("target_date"))
     if not details or not details.get("game"):
         return {"error": "Không tìm thấy dữ liệu tựa game"}
     return ai_analyst.analyze_game(game_data=details["game"], custom_api_key=custom_key)

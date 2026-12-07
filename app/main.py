@@ -10,7 +10,7 @@ from app.config import BASE_DIR
 from app.database.db import init_db, get_db_connection
 from app.services.container import orchestrator, notifier, crawl_service
 from app.routers import (
-    market, crawl, settings, watchlist, mobile_growth, mobile_economy, mmp, steam, studio,
+    market, crawl, settings, watchlist, mobile_growth, mobile_economy, mmp, steam, studio, research, intelligence,
 )
 
 
@@ -56,5 +56,5 @@ app = FastAPI(
 
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "app" / "static")), name="static")
 
-for module in (market, crawl, settings, watchlist, mobile_growth, mobile_economy, mmp, steam, studio):
+for module in (market, crawl, settings, watchlist, mobile_growth, mobile_economy, mmp, steam, studio, research, intelligence):
     app.include_router(module.router)

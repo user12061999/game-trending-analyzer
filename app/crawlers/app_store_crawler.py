@@ -86,7 +86,11 @@ class AppStoreCrawler:
                             "title": title,
                             "developer": developer,
                             "genre": genre,
-                            "score": 4.6,  # Default App Store baseline score
+                            "score": None,  # RSS does not report user ratings.
+                            "score_source": "unavailable",
+                            "rank_source": "official_chart",
+                            "source_url": url,
+                            "source_country": country.lower(),
                             "price": price,
                             "player_count": 0,
                             "estimated_downloads": f"Rank #{rank} on App Store",

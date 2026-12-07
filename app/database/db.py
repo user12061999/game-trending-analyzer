@@ -4,6 +4,7 @@ import sqlite3
 from typing import List, Dict, Any, Optional
 from datetime import datetime, date, timedelta
 from app import config
+from app.data_quality import snapshot_with_sources
 
 def get_db_connection() -> sqlite3.Connection:
     # Read config.DB_PATH at call time so tests can point it at a temp database
@@ -55,6 +56,23 @@ def init_db():
     CREATE INDEX IF NOT EXISTS idx_snapshots_game
     ON snapshots(game_id, platform);
     """)
+
+    # Preserve legacy values, but mark their provenance before analytics can use them.
+    snapshot_cols = {r[1] for r in cursor.execute("PRAGMA table_info(snapshots)").fetchall()}
+    for column, default in (("rank_source", "unknown"), ("score_source", "unknown"),
+                            ("installs_source", "unknown"), ("source_url", ""),
+                            ("source_country", ""), ("source_query", "")):
+        if column not in snapshot_cols:
+            cursor.execute(f"ALTER TABLE snapshots ADD COLUMN {column} TEXT DEFAULT '{default}'")
+    if "rank_source" not in snapshot_cols:
+        cursor.execute("""
+            UPDATE snapshots SET rank_source = CASE
+                WHEN platform = 'mobile_googleplay' THEN 'search_results'
+                WHEN platform = 'pc_steam' AND ranking_type IN ('top_sellers', 'activity') THEN 'activity_sample'
+                WHEN platform = 'mobile_appstore' OR (platform = 'pc_steam' AND ranking_type = 'most_played') THEN 'official_chart'
+                ELSE 'unknown' END,
+                source_country = CASE WHEN platform = 'mobile_googleplay' AND country = 'global' THEN 'us' ELSE country END
+        """)
 
     # Crawl logs
     cursor.execute("""
@@ -184,6 +202,25 @@ def init_db():
         created_at TEXT NOT NULL
     );
     """)
+    calibration_cols = {r[1] for r in cursor.execute("PRAGMA table_info(revenue_calibration)").fetchall()}
+    for column, definition in (("period_start", "TEXT"), ("period_end", "TEXT"),
+                               ("is_validation", "INTEGER DEFAULT 0")):
+        if column not in calibration_cols:
+            cursor.execute(f"ALTER TABLE revenue_calibration ADD COLUMN {column} {definition}")
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS game_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            game_id TEXT NOT NULL,
+            event_date TEXT NOT NULL,
+            event_type TEXT NOT NULL,
+            title TEXT NOT NULL,
+            source_url TEXT NOT NULL,
+            notes TEXT DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_game_events ON game_events(game_id, event_date)")
 
     # Migration: flag simulated (demo) postbacks so they never mix silently with real traffic
     mmp_cols = {r[1] for r in cursor.execute("PRAGMA table_info(mmp_postbacks)").fetchall()}
@@ -206,15 +243,17 @@ def init_db():
     );
     """)
 
+    from app.database.intelligence_schema import init_intelligence_schema
+    init_intelligence_schema(conn)
     conn.commit()
     conn.close()
 
-def save_snapshot_batch(records: List[Dict[str, Any]]):
+def save_snapshot_batch(records: List[Dict[str, Any]], connection=None):
     """Saves or updates a batch of snapshot ranking records."""
     if not records:
         return
 
-    conn = get_db_connection()
+    conn = connection or get_db_connection()
     cursor = conn.cursor()
 
     query = """
@@ -223,15 +262,18 @@ def save_snapshot_batch(records: List[Dict[str, Any]]):
         platform, country, ranking_type, rank,
         game_id, title, developer, genre,
         score, price, player_count, estimated_downloads,
-        icon_url, store_url, rank_change_day, rank_change_week, is_new_entry
+        icon_url, store_url, rank_change_day, rank_change_week, is_new_entry,
+        rank_source, score_source, installs_source, source_url, source_country, source_query
     ) VALUES (
         :snapshot_date, :snapshot_time, :period_type, :week_number,
         :platform, :country, :ranking_type, :rank,
         :game_id, :title, :developer, :genre,
         :score, :price, :player_count, :estimated_downloads,
-        :icon_url, :store_url, :rank_change_day, :rank_change_week, :is_new_entry
+        :icon_url, :store_url, :rank_change_day, :rank_change_week, :is_new_entry,
+        :rank_source, :score_source, :installs_source, :source_url, :source_country, :source_query
     )
     ON CONFLICT(snapshot_date, platform, country, ranking_type, game_id) DO UPDATE SET
+        snapshot_time = excluded.snapshot_time,
         rank = excluded.rank,
         title = excluded.title,
         developer = excluded.developer,
@@ -244,12 +286,19 @@ def save_snapshot_batch(records: List[Dict[str, Any]]):
         store_url = excluded.store_url,
         rank_change_day = excluded.rank_change_day,
         rank_change_week = excluded.rank_change_week,
-        is_new_entry = excluded.is_new_entry;
+        is_new_entry = excluded.is_new_entry,
+        rank_source = excluded.rank_source,
+        score_source = excluded.score_source,
+        installs_source = excluded.installs_source,
+        source_url = excluded.source_url,
+        source_country = excluded.source_country,
+        source_query = excluded.source_query;
     """
 
-    cursor.executemany(query, records)
-    conn.commit()
-    conn.close()
+    cursor.executemany(query, [snapshot_with_sources(rec) for rec in records])
+    if connection is None:
+        conn.commit()
+        conn.close()
 
 def log_crawl(platform: str, country: str, ranking_type: str, items_count: int, status: str, error_message: str = None):
     conn = get_db_connection()

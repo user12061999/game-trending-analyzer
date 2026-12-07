@@ -1,4 +1,7 @@
 /* Market dashboard: overview, PC/mobile rankings, breakouts, report, crawl trigger, exports */
+let overviewRequestId = 0;
+let mobileRequestId = 0;
+let reportRequestId = 0;
 // Toggle Export Menu
 function toggleExportMenu() {
   const menu = document.getElementById('exportMenu');
@@ -12,12 +15,16 @@ window.addEventListener('click', (e) => {
 
 // Load Overview Data
 async function loadOverview() {
+  const requestId = ++overviewRequestId;
   const date = document.getElementById('targetDate').value;
   try {
-    const res = await fetch(`/api/overview?target_date=${date}`);
+    const country = document.getElementById('overviewCountry')?.value || 'us';
+    const res = await fetch(`/api/overview?target_date=${date}&country=${encodeURIComponent(country)}`);
     const data = await res.json();
+    if (requestId !== overviewRequestId) return;
 
     document.getElementById('statTotalTracked').innerText = (data.total_tracked || 0).toLocaleString();
+    document.getElementById('statRecordCount').innerText = `Vị trí BXH: ${data.chart_entries || 0} · Khám phá: ${data.discovery_entries || 0}`;
     const pCounts = data.platform_counts || {};
     document.getElementById('statPlatformSplit').innerText = `PC: ${pCounts.pc_steam || 0} | iOS: ${pCounts.mobile_appstore || 0} | Android: ${pCounts.mobile_googleplay || 0}`;
 
@@ -41,7 +48,7 @@ async function loadOverview() {
       risingContainer.innerHTML = data.rising_games.map(g => {
         const isPC = (g.platform || '').includes('pc');
         return `
-          <div onclick="openGameModal('${g.game_id}')" class="glass-card p-4 rounded-xl flex items-center justify-between border border-slate-800 hover:border-indigo-500 cursor-pointer transition-all hover:scale-[1.01]">
+          <div onclick="${gameModalAction(g)}" class="glass-card p-4 rounded-xl flex items-center justify-between border border-slate-800 hover:border-indigo-500 cursor-pointer transition-all hover:scale-[1.01]">
             <div class="flex items-center gap-3">
               <img src="${g.icon_url || 'https://placehold.co/80x80/1e293b/white?text=Game'}" class="w-12 h-12 rounded-lg object-cover bg-slate-800" onerror="this.src='https://placehold.co/80x80/1e293b/white?text=Game'">
               <div>
@@ -72,7 +79,7 @@ async function loadOverview() {
     const topPCList = document.getElementById('topPCList');
     if (data.top_steam_ccu && data.top_steam_ccu.length > 0) {
       topPCList.innerHTML = data.top_steam_ccu.map(g => `
-        <div onclick="openGameModal('${g.game_id}')" class="flex items-center justify-between p-2 rounded-lg bg-slate-900/60 hover:bg-slate-900 cursor-pointer transition-colors">
+        <div onclick="${gameModalAction(g)}" class="flex items-center justify-between p-2 rounded-lg bg-slate-900/60 hover:bg-slate-900 cursor-pointer transition-colors">
           <div class="flex items-center gap-2.5">
             <span class="text-xs font-bold text-indigo-400 w-5">#${g.rank}</span>
             <img src="${g.icon_url}" class="w-8 h-8 rounded object-cover bg-slate-800" onerror="this.src='https://placehold.co/40x40/1e293b/white?text=PC'">
@@ -91,7 +98,7 @@ async function loadOverview() {
     const topMobileList = document.getElementById('topMobileList');
     if (data.top_mobile_grossing && data.top_mobile_grossing.length > 0) {
       topMobileList.innerHTML = data.top_mobile_grossing.map(g => `
-        <div onclick="openGameModal('${g.game_id}')" class="flex items-center justify-between p-2 rounded-lg bg-slate-900/60 hover:bg-slate-900 cursor-pointer transition-colors">
+        <div onclick="${gameModalAction(g)}" class="flex items-center justify-between p-2 rounded-lg bg-slate-900/60 hover:bg-slate-900 cursor-pointer transition-colors">
           <div class="flex items-center gap-2.5">
             <span class="text-xs font-bold text-emerald-400 w-5">#${g.rank}</span>
             <img src="${g.icon_url}" class="w-8 h-8 rounded-lg object-cover bg-slate-800" onerror="this.src='https://placehold.co/40x40/1e293b/white?text=App'">
@@ -100,7 +107,7 @@ async function loadOverview() {
               <p class="text-[10px] text-emerald-400 truncate font-semibold">${g.estimated_revenue_daily_formatted || 'N/A'}/ngày</p>
             </div>
           </div>
-          <span class="text-xs font-bold text-amber-400">⭐ ${g.score || '4.5'}</span>
+          <span class="text-xs font-bold text-amber-400">⭐ ${formatRating(g.score)}</span>
         </div>
       `).join('');
     } else {
@@ -122,7 +129,7 @@ async function loadGenreChart() {
     const data = await res.json();
     if (data && data.length > 0) {
       document.getElementById('statDominantGenre').innerText = data[0].genre || '--';
-      document.getElementById('statGenreShare').innerText = `${data[0].count} games trong Top`;
+      document.getElementById('statGenreShare').innerText = `${data[0].count} game · ${data[0].share_pct}% mẫu`;
 
       const labels = data.map(d => d.genre);
       const counts = data.map(d => d.count);
@@ -172,7 +179,9 @@ async function loadPCRankings() {
   tbody.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-slate-400">Đang tải danh sách PC...</td></tr>';
 
   try {
-    const url = `/api/rankings?platform=pc_steam&ranking_type=${rankingType}&genre=${genre}&search=${encodeURIComponent(search)}&target_date=${date}&limit=50`;
+    const mechanics = document.getElementById('pcMechanicsFilter')?.value || 'all';
+    const monetization = document.getElementById('pcMonetizationFilter')?.value || 'all';
+    const url = `/api/rankings?platform=pc_steam&ranking_type=${rankingType}&genre=${genre}&search=${encodeURIComponent(search)}&target_date=${date}&limit=50&mechanics=${encodeURIComponent(mechanics)}&monetization=${encodeURIComponent(monetization)}`;
     const res = await fetch(url);
     const games = await res.json();
 
@@ -195,7 +204,7 @@ async function loadPCRankings() {
         <tr class="hover:bg-slate-900/60 transition-colors">
           <td class="py-3 px-4 font-bold text-indigo-400">#${g.rank}</td>
           <td class="py-3 px-4">
-            <div class="flex items-center gap-3 cursor-pointer group" onclick="openGameModal('${g.game_id}')">
+            <div class="flex items-center gap-3 cursor-pointer group" onclick="${gameModalAction(g)}">
               <img src="${g.icon_url}" class="w-14 h-8 rounded object-cover bg-slate-800 group-hover:scale-105 transition-transform" onerror="this.src='https://placehold.co/80x40/1e293b/white?text=PC'">
               <div>
                 <span class="font-semibold text-white group-hover:text-indigo-400 transition-colors">${g.title}</span>
@@ -238,6 +247,7 @@ async function loadPCRankings() {
 
 // Load Mobile Rankings Table
 async function loadMobileRankings() {
+  const requestId = ++mobileRequestId;
   const date = document.getElementById('targetDate').value;
   const country = document.getElementById('mobileCountry').value;
   const store = document.getElementById('mobileStore').value;
@@ -248,9 +258,16 @@ async function loadMobileRankings() {
   tbody.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-slate-400">Đang tải danh sách Mobile...</td></tr>';
 
   try {
-    const url = `/api/rankings?platform=${store}&country=${country}&ranking_type=${rankingType}&search=${encodeURIComponent(search)}&target_date=${date}&limit=50`;
+    const mechanics = document.getElementById('mobileMechanicsFilter')?.value || 'all';
+    const monetization = document.getElementById('mobileMonetizationFilter')?.value || 'all';
+    const isSearch = rankingType.startsWith('search_');
+    document.getElementById('mobileSourceNote').textContent = isSearch
+      ? 'Vị trí tìm kiếm Google Play theo từ khóa, không phải BXH. Không suy ra doanh thu, lượt tải hoặc breakout.'
+      : 'BXH cửa hàng và BXH nhập từ nguồn khai báo. Android cần nhập dữ liệu ở Đối Thủ & Nghiên Cứu → Nguồn Android.';
+    const url = `/api/rankings?platform=${store}&country=${country}&ranking_type=${rankingType}&search=${encodeURIComponent(search)}&target_date=${date}&limit=50&mechanics=${encodeURIComponent(mechanics)}&monetization=${encodeURIComponent(monetization)}`;
     const res = await fetch(url);
     const games = await res.json();
+    if (requestId !== mobileRequestId) return;
 
     if (games.length === 0) {
       tbody.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-slate-400">Chưa có dữ liệu cho cấu hình này. Bạn có thể nhấn <b>Crawl Dữ Liệu Ngay</b> để kéo dữ liệu về.</td></tr>';
@@ -273,15 +290,16 @@ async function loadMobileRankings() {
         <tr class="hover:bg-slate-900/60 transition-colors">
           <td class="py-3 px-4 font-bold text-emerald-400">#${g.rank}</td>
           <td class="py-3 px-4">
-            <div class="flex items-center gap-3 cursor-pointer group" onclick="openGameModal('${g.game_id}')">
+            <div class="flex items-center gap-3 cursor-pointer group" onclick="${gameModalAction(g)}">
               <img src="${g.icon_url}" class="w-10 h-10 rounded-xl object-cover bg-slate-800 group-hover:scale-105 transition-transform" onerror="this.src='https://placehold.co/40x40/1e293b/white?text=App'">
               <div>
-                <span class="font-semibold text-white group-hover:text-emerald-400 transition-colors line-clamp-1">${g.title}</span>
-                <p class="text-[10px] text-slate-400 line-clamp-1">${g.developer || ''}</p>
+                <span class="font-semibold text-white group-hover:text-emerald-400 transition-colors line-clamp-1">${escHtml(g.title)}</span>
+                <p class="text-[10px] text-slate-400 line-clamp-1">${escHtml(g.developer || '')}</p>
+                <p class="text-[10px] text-amber-300">${escHtml(g.rank_label || '')}</p>
               </div>
             </div>
           </td>
-          <td class="py-3 px-4 text-slate-300 font-medium">${g.genre || 'Mobile'}</td>
+          <td class="py-3 px-4 text-slate-300 font-medium">${escHtml(g.genre || 'N/A')}</td>
           <td class="py-3 px-4">
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${isIOS ? 'bg-sky-500/10 text-sky-400' : 'bg-emerald-500/10 text-emerald-400'}">
               ${isIOS ? '🍎 iOS' : '🤖 Android'}
@@ -289,7 +307,7 @@ async function loadMobileRankings() {
           </td>
           <td class="py-3 px-4">
             <div class="flex items-center gap-1 text-amber-400 font-medium">
-              <i data-lucide="star" class="w-3.5 h-3.5 fill-current"></i> ${g.score || '4.5'}
+              <i data-lucide="star" class="w-3.5 h-3.5 fill-current"></i> ${formatRating(g.score)}
             </div>
             <p class="text-[10px] text-slate-500">${g.estimated_downloads_formatted || g.estimated_downloads || ''}</p>
           </td>
@@ -381,23 +399,26 @@ async function loadBreakoutRadar() {
 
 // --- OTHER DASHBOARD HELPERS ---
 async function loadMarketReport() {
+  const requestId = ++reportRequestId;
   const date = document.getElementById('targetDate').value;
   const container = document.getElementById('reportContent');
   container.innerHTML = 'Đang biên soạn báo cáo thị trường...';
 
   try {
-    const res = await fetch(`/api/report?target_date=${date}`);
+    const period = document.getElementById('reportPeriod')?.value || 'daily';
+    const res = await fetch(`/api/report?target_date=${date}&period=${period}`);
     const data = await res.json();
+    if (requestId !== reportRequestId) return;
     currentRawReport = data.markdown || '';
 
-    let html = currentRawReport
+    let html = escHtml(currentRawReport)
       .replace(/^# (.*$)/gim, '<h1 class="text-xl font-bold text-white mt-4 mb-2">$1</h1>')
       .replace(/^## (.*$)/gim, '<h2 class="text-base font-bold text-indigo-300 mt-5 mb-2">$1</h2>')
-      .replace(/^> (.*$)/gim, '<blockquote class="border-l-4 border-indigo-500 pl-3 py-1 bg-slate-900/60 rounded text-slate-300 my-2">$1</blockquote>')
+      .replace(/^&gt; (.*$)/gim, '<blockquote class="border-l-4 border-indigo-500 pl-3 py-1 bg-slate-900/60 rounded text-slate-300 my-2">$1</blockquote>')
       .replace(/\*\*(.*?)\*\*/gim, '<strong class="text-white font-semibold">$1</strong>')
       .replace(/\*(.*?)\*/gim, '<em class="text-slate-300">$1</em>')
       .replace(/`([^`]+)`/gim, '<code class="bg-slate-800 text-indigo-300 px-1 py-0.5 rounded text-xs">$1</code>')
-      .replace(/\n\n/gim, '<br>');
+      .replace(/\n/g, '<br>');
 
     container.innerHTML = html;
   } catch (err) {
@@ -485,3 +506,13 @@ function downloadCSV() {
 }
 
 // Initial Load
+function updateMobileRankingOptions() {
+  const search = document.getElementById('mobileStore').value === 'mobile_googleplay';
+  document.getElementById('mobileRankingType').innerHTML = search
+    ? '<option value="top_grossing">BXH Grossing từ nguồn nhập</option><option value="top_free">BXH Free từ nguồn nhập</option><option value="search_free">Tìm kiếm: game miễn phí</option><option value="search_grossing">Tìm kiếm: game kiếm tiền</option>'
+    : '<option value="top_grossing">Top Grossing (BXH chính thức)</option><option value="top_free">Top Free (BXH chính thức)</option>';
+  document.getElementById('mobileSourceNote').textContent = search
+    ? 'Vị trí kết quả tìm kiếm theo từ khóa, không phải BXH Google Play. Không suy ra doanh thu, lượt tải hoặc breakout.'
+    : 'Chỉ hiển thị BXH chính thức. Chọn Android để xem riêng dữ liệu khám phá tìm kiếm.';
+  loadMobileRankings();
+}

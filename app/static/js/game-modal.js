@@ -7,6 +7,7 @@ let currentActiveModalGameGenre = "RPG";
 let currentActiveModalGameStoreUrl = "";
 let currentActiveModalGameDesc = "";
 let currentActiveModalHistory = [];
+let modalRequestId = 0;
 let currentModalSubTab = "deconstruct";
 
 function switchModalSubTab(tabName) {
@@ -214,11 +215,11 @@ async function loadModalLiveOps(gameId, title) {
     const res = await fetch(`/api/mobile/liveops/${encodeURIComponent(gameId)}?title=${encodeURIComponent(title || '')}`);
     const data = await res.json();
 
-    document.getElementById('liveopsVersion').innerText = data.current_version || 'v1.0';
-    document.getElementById('liveopsReleaseDate').innerText = `Ngày ra mắt: ${data.latest_release_date || 'Gần đây'}`;
-    document.getElementById('liveopsCadence').innerText = `~ ${data.update_cadence_days} ngày / lần`;
-    document.getElementById('liveopsNextUpdate').innerText = data.next_expected_update || 'Đang tính toán';
-    document.getElementById('liveopsRevenueSpike').innerText = data.revenue_impact?.estimated_revenue_spike || '+85% IAP';
+    document.getElementById('liveopsVersion').innerText = data.current_version || 'N/A';
+    document.getElementById('liveopsReleaseDate').innerText = `Ngày: ${data.latest_release_date || 'N/A'}`;
+    document.getElementById('liveopsCadence').innerText = data.update_cadence_days == null ? 'N/A' : `${data.update_cadence_days} ngày / lần`;
+    document.getElementById('liveopsNextUpdate').innerText = data.next_expected_update || 'Chưa có nguồn xác nhận';
+    document.getElementById('liveopsRevenueSpike').innerText = data.revenue_impact?.estimated_revenue_spike || 'N/A';
 
     const evtBadge = document.getElementById('liveopsEventTypeBadge');
     evtBadge.innerText = data.primary_event_type || 'Bản cập nhật';
@@ -232,11 +233,11 @@ async function loadModalLiveOps(gameId, title) {
       <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-start justify-between gap-3">
         <div>
           <div class="flex items-center gap-2">
-            <span class="text-xs font-bold text-white">${item.version}</span>
-            <span class="text-[10px] text-slate-400">(${item.date})</span>
-            <span class="text-[10px] px-2 py-0.5 rounded font-semibold bg-indigo-500/20 text-indigo-400">${item.type}</span>
+            <span class="text-xs font-bold text-white">${escHtml(item.version)}</span>
+            <span class="text-[10px] text-slate-400">(${escHtml(item.date)})</span>
+            <span class="text-[10px] px-2 py-0.5 rounded font-semibold bg-indigo-500/20 text-indigo-400">${escHtml(item.type)}</span>
           </div>
-          <p class="text-[11px] text-slate-300 mt-1">${item.highlight}</p>
+          <p class="text-[11px] text-slate-300 mt-1">${escHtml(item.highlight)}</p>
         </div>
         <span class="text-[10px] font-bold px-2 py-1 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 whitespace-nowrap">${item.revenue_spike}</span>
       </div>
@@ -327,7 +328,8 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowRight') stepScreenshotLightbox(1);
 });
 
-async function openGameModal(gameId) {
+async function openGameModal(gameId, chart = {}) {
+  const requestId = ++modalRequestId;
   if (!gameId || gameId === 'undefined' || gameId === 'null') {
     showToast('Không tìm thấy thông tin tựa game này.');
     return;
@@ -340,8 +342,9 @@ async function openGameModal(gameId) {
   loadGameScreenshots(gameId);
 
   try {
-    const res = await fetch(`/api/game/${encodeURIComponent(gameId)}`);
+    const res = await fetch(`/api/game/${encodeURIComponent(gameId)}?${chartParams(chart)}`);
     const data = await res.json();
+    if (requestId !== modalRequestId) return;
     if (data.error) {
       showToast('Không tìm thấy thông tin tựa game này.');
       closeGameModal();
@@ -359,14 +362,16 @@ async function openGameModal(gameId) {
     currentActiveModalGameStoreUrl = g.store_url || '';
     currentActiveModalGameDesc = g.description || '';
     currentActiveModalHistory = history;
-    switchModalSubTab('deconstruct');
+    switchModalSubTab('overview');
 
     document.getElementById('modalGameTitle').innerText = g.title;
     document.getElementById('modalGameDeveloper').innerText = `Studio: ${g.developer || 'N/A'}`;
     document.getElementById('modalGameIcon').src = g.icon_url || 'https://placehold.co/80x80/1e293b/white?text=Game';
     document.getElementById('modalGameGenre').innerText = g.genre || 'Game';
     document.getElementById('modalGamePrice').innerText = g.price || 'Free';
-    document.getElementById('modalGameScore').innerText = `⭐ ${g.score || '4.5'}`;
+    document.getElementById('modalGameScore').innerText = `⭐ ${formatRating(g.score)}`;
+    const calibrationLabel = {uncalibrated:'Chưa hiệu chỉnh', limited_calibration:'Ít điểm hiệu chỉnh', calibrated:'Đã hiệu chỉnh', platform_fallback:'Dùng hệ số thị trường khác cùng cửa hàng'}[g.calibration_status] || '';
+    document.getElementById('modalChartContext').textContent = `${g.platform} · ${g.country.toUpperCase()} · ${g.ranking_type} · ${g.rank_label}. ${g.estimate_note || ''} ${calibrationLabel}`;
     document.getElementById('modalGameStoreLink').href = g.store_url || '#';
 
     isCurrentModalInWatchlist = !!g.is_in_watchlist;
@@ -384,14 +389,11 @@ async function openGameModal(gameId) {
     document.getElementById('modalStatAvgRank').innerText = `#${stats.avg_rank || g.rank}`;
     document.getElementById('modalStatPeakCCU').innerText = isPC 
       ? `${(stats.peak_ccu || g.player_count || 0).toLocaleString()} CCU`
-      : (g.estimated_downloads || 'Top Tier');
+      : (g.estimated_downloads || 'N/A');
 
     if (document.getElementById('modalStatRevDaily')) document.getElementById('modalStatRevDaily').innerText = g.estimated_revenue_daily_formatted || 'N/A';
     if (document.getElementById('modalStatRevMonthly')) document.getElementById('modalStatRevMonthly').innerText = g.estimated_revenue_monthly_formatted || 'N/A';
     if (document.getElementById('modalStatDownloads')) document.getElementById('modalStatDownloads').innerText = g.estimated_downloads_formatted || g.estimated_downloads || 'N/A';
-
-    // Preload estimated revenue history
-    loadGameRevenueHistory(gameId, sensorChartDays || 30);
 
     renderModalTrendChart(history, isPC);
 
@@ -404,8 +406,8 @@ async function openGameModal(gameId) {
       return `
         <tr>
           <td class="py-2 px-3 text-slate-300 font-medium">${h.snapshot_date}</td>
-          <td class="py-2 px-3 font-bold text-indigo-400">#${h.rank}</td>
-          <td class="py-2 px-3 text-slate-300">${isPC ? (h.player_count || 0).toLocaleString() : '--'}</td>
+           <td class="py-2 px-3 font-bold text-indigo-400">${h.rank == null ? 'Thiếu dữ liệu' : '#' + h.rank}</td>
+           <td class="py-2 px-3 text-slate-300">${isPC && h.player_count != null ? h.player_count.toLocaleString() : 'N/A'}</td>
           <td class="py-2 px-3">${delta}</td>
         </tr>
       `;
@@ -454,7 +456,7 @@ async function requestAiDeconstruct() {
     const res = await fetch('/api/ai/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ game_id: currentActiveModalGameId })
+      body: JSON.stringify({ game_id: currentActiveModalGameId, ...Object.fromEntries(chartParams(currentActiveModalGame)) })
     });
     const data = await res.json();
     btn.disabled = false;
@@ -473,14 +475,14 @@ async function requestAiDeconstruct() {
         <h5 class="font-bold text-purple-300 flex items-center gap-1.5 mb-1">
           <i data-lucide="repeat" class="w-3.5 h-3.5"></i> 1. Vòng Lặp Trải Nghiệm Cốt Lõi (Core Gameplay Loop & Retention)
         </h5>
-        <p class="text-slate-300 leading-relaxed">${a.core_loop || 'N/A'}</p>
+        <p class="text-slate-300 leading-relaxed">${escHtml(a.core_loop || 'N/A')}</p>
       </div>
 
       <div class="p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-500/20">
         <h5 class="font-bold text-emerald-300 flex items-center gap-1.5 mb-1">
           <i data-lucide="credit-card" class="w-3.5 h-3.5"></i> 2. Kiến Trúc Kiếm Tiền (Monetization Architecture)
         </h5>
-        <p class="text-slate-300 leading-relaxed">${a.monetization || 'N/A'}</p>
+        <p class="text-slate-300 leading-relaxed">${escHtml(a.monetization || 'N/A')}</p>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -488,13 +490,13 @@ async function requestAiDeconstruct() {
           <h5 class="font-bold text-sky-300 flex items-center gap-1.5 mb-1">
             <i data-lucide="users" class="w-3.5 h-3.5"></i> 3. Chân Dung Người Chơi (Target Audience)
           </h5>
-          <p class="text-slate-300 leading-relaxed">${a.player_persona || 'N/A'}</p>
+          <p class="text-slate-300 leading-relaxed">${escHtml(a.player_persona || 'N/A')}</p>
         </div>
         <div class="p-3.5 rounded-xl bg-amber-950/30 border border-amber-500/20">
           <h5 class="font-bold text-amber-300 flex items-center gap-1.5 mb-1">
             <i data-lucide="zap" class="w-3.5 h-3.5"></i> 4. Lợi Thế Cạnh Tranh (Competitive Edge)
           </h5>
-          <p class="text-slate-300 leading-relaxed">${a.competitive_edge || 'N/A'}</p>
+          <p class="text-slate-300 leading-relaxed">${escHtml(a.competitive_edge || 'N/A')}</p>
         </div>
       </div>
 
@@ -502,9 +504,21 @@ async function requestAiDeconstruct() {
         <h5 class="font-bold text-indigo-300 flex items-center gap-1.5 mb-1">
           <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i> 5. Bài Học Đắt Giá Cho Game Dev / Studio Việt Nam
         </h5>
-        <div class="text-slate-300 whitespace-pre-line leading-relaxed font-mono text-[11px]">${a.actionable_takeaways || 'N/A'}</div>
+        <div class="text-slate-300 whitespace-pre-line leading-relaxed font-mono text-[11px]">${escHtml(a.actionable_takeaways || 'N/A')}</div>
       </div>
     `;
+    const evidence = document.createElement('div');
+    evidence.className = 'p-3 border border-amber-500/30 rounded-xl text-amber-200 space-y-2';
+    const note = document.createElement('p'); note.textContent = data.evidence_note || ''; evidence.append(note);
+    for (const item of data.evidence || []) {
+      const row = document.createElement('p'); row.textContent = item.text;
+      if (/^https?:\/\//.test(item.source_url || '')) {
+        const link = document.createElement('a'); link.href = item.source_url; link.textContent = ' · Nguồn dữ liệu'; link.target = '_blank'; link.rel = 'noopener noreferrer'; row.append(link);
+      }
+      evidence.append(row);
+    }
+    content.prepend(evidence);
+    content.querySelectorAll('h5').forEach(h => { const label = document.createElement('small'); label.textContent = ' · Giả thuyết'; h.append(label); });
     lucide.createIcons();
   } catch (err) {
     btn.disabled = false;
@@ -561,7 +575,9 @@ async function loadGameRevenueHistory(gameId, days = 30) {
   if (loadingEl) loadingEl.classList.remove('hidden');
 
   try {
-    const res = await fetch(`/api/game/${encodeURIComponent(gameId)}/revenue-history?days=${days}`);
+    const params = chartParams(currentActiveModalGame);
+    params.set('days', days);
+    const res = await fetch(`/api/game/${encodeURIComponent(gameId)}/revenue-history?${params}`);
     if (!res.ok) throw new Error('API error');
     const data = await res.json();
     currentSensorRevenueHistoryData = data;
@@ -623,9 +639,9 @@ function renderSensorTowerDashboard(data) {
   const elDlAvg = document.getElementById('sensorDlDailyAvg');
   if (elDlAvg) elDlAvg.innerText = s.average_daily_downloads_formatted || '--';
   const elArpu = document.getElementById('sensorArpu');
-  if (elArpu) elArpu.innerText = s.blended_arpu_formatted ? `${s.blended_arpu_formatted} / tải` : '--';
+  if (elArpu) elArpu.innerText = s.revenue_per_install_formatted ? `${s.revenue_per_install_formatted} / tải` : 'N/A';
   const elScore = document.getElementById('sensorMonetizationScore');
-  if (elScore) elScore.innerText = `${s.monetization_score || 75}/100`;
+  if (elScore) elScore.innerText = 'N/A';
 
   // WoW Growth Badge
   const dq = data.data_quality || {};
@@ -821,7 +837,7 @@ function renderModalTrendChart(history, isPC) {
 
   const labels = history.map(h => h.snapshot_date);
   const rankData = history.map(h => h.rank);
-  const ccuData = history.map(h => h.player_count || 0);
+  const ccuData = history.map(h => h.player_count ?? null);
 
   const datasets = [{
     label: 'Thứ Hạng (Rank)',

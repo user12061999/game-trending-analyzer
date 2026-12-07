@@ -73,6 +73,8 @@ RANKING_TYPES = [
     {"id": "top_grossing", "name": "Top Grossing (Doanh thu)"},
     {"id": "top_free", "name": "Top Free (Lượt tải)"},
     {"id": "most_played", "name": "Most Played (CCU - Số người chơi)"},
-    {"id": "top_sellers", "name": "Top Sellers (PC)"},
+    {"id": "activity", "name": "Mẫu hoạt động SteamSpy (không phải Top Sellers)"},
+    {"id": "search_free", "name": "Google Play Search: game miễn phí"},
+    {"id": "search_grossing", "name": "Google Play Search: game kiếm tiền"},
     {"id": "breakouts", "name": "Breakout / Rising (Tăng vọt)"},
 ]

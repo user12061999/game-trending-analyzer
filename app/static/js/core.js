@@ -116,6 +116,33 @@ const CATEGORIES = {
 };
 
 let currentCategoryKey = 'market';
+// Optional generators remain available without crowding the market workflow.
+const optionalMarketTabs = CATEGORIES.market.tabs.filter(t => ['hybridlab', 'blueocean'].includes(t.id));
+CATEGORIES.market.tabs = CATEGORIES.market.tabs.filter(t => !['hybridlab', 'blueocean'].includes(t.id));
+CATEGORIES.market.tabs.push({ id: 'research', name: 'Nghiên Cứu Đa Thị Trường', icon: 'globe' },
+  { id: 'report', name: 'Báo Cáo Ngày / Tuần', icon: 'file-bar-chart' },
+  { id: 'intelligence', name: 'Đối Thủ & Nghiên Cứu', icon: 'binoculars' });
+CATEGORIES.tools = { key: 'tools', name: 'Công Cụ Thử Nghiệm', activeClass: 'bg-purple-700 text-white',
+  tabs: [...optionalMarketTabs, ...CATEGORIES.growth.tabs, ...CATEGORIES.economy.tabs, ...CATEGORIES.producer.tabs] };
+delete CATEGORIES.growth;
+delete CATEGORIES.economy;
+delete CATEGORIES.producer;
+CATEGORIES.settings.tabs = CATEGORIES.settings.tabs.filter(t => t.id !== 'report');
+
+function chartParams(record) {
+  const params = new URLSearchParams();
+  for (const key of ['platform', 'country', 'ranking_type']) if (record?.[key]) params.set(key, record[key]);
+  const target = document.getElementById('targetDate')?.value;
+  if (target) params.set('target_date', target);
+  return params;
+}
+
+function gameModalAction(record) {
+  return escHtml(`openGameModal(${JSON.stringify(record.game_id)},${JSON.stringify({platform: record.platform, country: record.country, ranking_type: record.ranking_type})})`);
+}
+
+function formatRating(value) { return value == null ? 'N/A' : Number(value).toFixed(1); }
+
 let currentTabId = 'overview';
 
 function renderSubnav(catKey, activeTabId) {
@@ -165,9 +192,9 @@ function switchCategory(catKey, targetTabId = null) {
 // Tabs whose numbers are NOT live market data. A banner is shown at the top of each so
 // hard-coded benchmarks / templates are never mistaken for measured data.
 const DATA_NOTES = {
-  creatives:    ['static', 'Danh sách mẫu quảng cáo viết sẵn. Các chỉ số CTR / CVR / CPI chỉ là ước lượng minh họa, không đo từ chiến dịch thật.'],
-  blueocean:    ['static', 'Danh sách thị trường ngách viết sẵn. Điểm cạnh tranh, tiềm năng doanh thu và các tỷ lệ tăng trưởng là nhận định biên soạn sẵn, không tính từ dữ liệu crawl.'],
-  liveopsradar: ['static', 'Lịch cập nhật đối thủ và mẫu sự kiện là dữ liệu viết sẵn; hệ số tăng doanh thu là giả định.'],
+  creatives:    ['static', 'Thư viện kịch bản tham khảo. CTR / CVR / CPI chưa có dữ liệu chiến dịch xác minh nên hiển thị N/A; nguồn và ngày kiểm chứng chưa được ghi.'],
+  blueocean:    ['static', 'Thư viện giả thuyết thiết kế, chưa có nguồn/ngày kiểm chứng. Điểm cạnh tranh, CPI và tiềm năng doanh thu chưa có căn cứ đã được ẩn.'],
+  liveopsradar: ['model', 'Mẫu lập kế hoạch và hệ số tăng doanh thu là giả định. Không tự tạo ngày cập nhật của đối thủ; lưu sự kiện có nguồn ở Nghiên cứu đa thị trường.'],
   asolab:       ['static', 'Các kiểu ảnh store và điểm "clickability" là benchmark viết sẵn, không đo từ A/B test thật.'],
   c10nscan:     ['static', 'Quy định & lưu ý văn hóa là ghi chú biên soạn sẵn, có thể đã cũ. Luôn kiểm tra lại với văn bản pháp lý / guideline hiện hành.'],
   simulator:    ['model', 'Mô phỏng: CPI, retention và LTV dùng benchmark giả định. Thay bằng số liệu thật của bạn để có kết quả tin cậy.'],
@@ -297,5 +324,7 @@ function switchTab(tabId, syncCategory = true) {
   if (tabId === 'hybridlab') initHybridLabTab();
   if (tabId === 'alerts') loadAlertSettings();
   if (tabId === 'report') loadMarketReport();
+  if (tabId === 'research') initResearchTab();
+  if (tabId === 'intelligence') initIntelligence();
   if (tabId === 'logs') loadCrawlLogs();
 }

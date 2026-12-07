@@ -3,8 +3,10 @@
 import logging
 from typing import List, Dict, Any
 from datetime import datetime, date
-from google_play_scraper import search, app
+from urllib.parse import quote
+from google_play_scraper import search
 from app.crawlers.http_utils import call_with_retry
+from app.data_quality import SEARCH_TYPES
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +63,9 @@ class GooglePlayCrawler:
         week_str = datetime.now().strftime("%Y-W%W")
 
         country_code = country.lower()
+        if country_code == "global":
+            return []  # Google Play search has no worldwide chart.
+        ranking_type = {v: k for k, v in SEARCH_TYPES.items()}.get(ranking_type, ranking_type)
         query_map = RANKING_QUERIES.get(ranking_type, RANKING_QUERIES["top_free"])
         query = query_map.get(country_code, query_map.get("default", "top games"))
         lang = COUNTRY_LANG_MAP.get(country_code, "en")
@@ -89,9 +94,9 @@ class GooglePlayCrawler:
                 title = item.get("title", "Unknown Title")
                 developer = item.get("developer", "Unknown Developer")
                 genre = item.get("genre", "Mobile Game")
-                score = round(float(item.get("score") or 4.2), 1)
+                score = round(float(item["score"]), 1) if item.get("score") else None
                 price_str = "Free" if item.get("free", True) else f"${item.get('price', 0)}"
-                installs = item.get("installs") or "1,000,000+"
+                installs = item.get("installs") or None
                 icon_url = item.get("icon") or ""
                 store_url = f"https://play.google.com/store/apps/details?id={package_id}&hl={lang}&gl={target_country}"
 
@@ -102,7 +107,13 @@ class GooglePlayCrawler:
                     "week_number": week_str,
                     "platform": "mobile_googleplay",
                     "country": country_code,
-                    "ranking_type": ranking_type,
+                    "ranking_type": SEARCH_TYPES.get(ranking_type, "search_free"),
+                    "rank_source": "search_results",
+                    "score_source": "observed" if score is not None else "unavailable",
+                    "installs_source": "store_reported" if installs else "unavailable",
+                    "source_country": target_country,
+                    "source_query": query,
+                    "source_url": f"https://play.google.com/store/search?q={quote(query)}&c=apps&hl={lang}&gl={target_country}",
                     "rank": rank_counter,
                     "game_id": f"gp_{package_id}",
                     "title": title,

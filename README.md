@@ -9,8 +9,8 @@ Hệ thống phân tích xu hướng thị trường game **Mobile (iOS & Androi
 ## 🌟 Tính Năng Nổi Bật
 
 1. **Đa nền tảng toàn diện:**
-   - **PC (Steam):** Theo dõi Top Most Played (CCU - Số người chơi cùng lúc thời gian thực), Top Sellers (Thịnh hành & Doanh thu), Tags thể loại, giá và studio phát triển.
-   - **Mobile (Apple App Store & Google Play):** Theo dõi Top Grossing (Doanh thu), Top Free (Lượt tải về), Điểm đánh giá (Rating), Hãng phát hành.
+    - **PC (Steam):** BXH Most Played theo CCU từ Steam; mẫu hoạt động SteamSpy được hiển thị riêng, không gọi là Top Sellers.
+    - **Mobile:** BXH Top Grossing / Top Free theo quốc gia từ App Store. Google Play hiện là dữ liệu khám phá tìm kiếm, tách riêng khỏi BXH chính thức và không dùng để suy ra doanh thu/lượt tải hoặc cảnh báo breakout.
 2. **Mô Hình Ước Tính Doanh Thu & Lượt Tải ($) (Mới):**
    - Ứng dụng phân bổ Pareto / Power Law Curve: Ước tính khoảng doanh thu theo ngày và theo tháng cho từng game Mobile & PC.
    - Ước tính lượt tải về (Downloads) hàng ngày cho game Mobile Top Free.
@@ -41,8 +41,14 @@ Hệ thống phân tích xu hướng thị trường game **Mobile (iOS & Androi
 8. **Phân tích Thị phần Thể loại (Genre Analytics):**
    - Biểu đồ tròn (Doughnut Chart) trực quan hóa các dòng game đang chiếm ưu thế.
 9. **Báo cáo Thị trường Tự động & Xuất Dữ liệu:**
-   - Tự động biên soạn bản tóm tắt thị trường (Executive Summary) theo định dạng Markdown.
-   - Xuất dữ liệu ra file **Excel (.xlsx)** hoặc **CSV** chỉ với 1 click.
+    - Báo cáo ngày và báo cáo tuần thực sự tổng hợp 7 ngày, so với 7 ngày trước, kèm độ phủ, game vào/rời Top và biến động thể loại.
+    - Xuất dữ liệu ra file **Excel (.xlsx)** hoặc **CSV** chỉ với 1 click.
+10. **Nghiên cứu đa thị trường & mốc sự kiện:**
+    - So sánh cùng game giữa các quốc gia trong cửa sổ 7/30/90 ngày; mỗi biểu đồ giữ cùng cửa hàng và loại bảng.
+    - Lưu mốc cập nhật, giảm giá, ra mắt hoặc LiveOps kèm ngày và URL nguồn; mốc được vẽ trên biểu đồ và có thể xóa riêng.
+    - Ngày thiếu dữ liệu được để trống, không tự tạo lịch sử rank/CCU.
+
+**Điều hướng:** nhóm Thị Trường chứa các công cụ nghiên cứu và Báo Cáo Ngày/Tuần. Các generator, simulator và thư viện ý tưởng được chuyển sang **Công Cụ Thử Nghiệm & Tham Khảo**.
 
 ---
 
@@ -116,14 +122,20 @@ Mọi cảnh báo đã gửi được lưu trong bảng `alert_log` và hiển t
 
 ## 🧭 Về Độ Tin Cậy Của Dữ Liệu
 
-- **Dữ liệu thật:** chỉ có **thứ hạng, CCU, giá, điểm đánh giá** lấy từ các lần crawl.
-- **Ước tính:** doanh thu & lượt tải được tính từ thứ hạng bằng mô hình Power-law. Biểu đồ doanh thu vẽ **nét đứt** cho những ngày không có snapshot (thứ hạng được nội suy tuyến tính hoặc giữ nguyên thứ hạng gần nhất, không có số ngẫu nhiên). Tỷ trọng theo Tier quốc gia là giả định.
+- **Nguồn:** snapshot lưu `rank_source`, `source_url`, `source_country`, `source_query`, `score_source` và `installs_source`. BXH chính thức, kết quả tìm kiếm và mẫu hoạt động được phân biệt cả trong API lẫn file xuất.
+- **Rating/lượt cài:** thiếu nguồn đo thì hiển thị `N/A`, không tự điền 4.6 sao hay một triệu lượt cài. Giá trị cũ được giữ trong database để đối chiếu nhưng không được hiển thị như số đo đã xác minh.
+- **Ước tính:** doanh thu & lượt tải là kịch bản Power-law, không phải số thực tế hay khoảng tin cậy thống kê đã kiểm định. Mức tháng trên hồ sơ game = mức ngày ×30; tổng kỳ trong lịch sử là tổng các ước tính từng ngày. Ngày thiếu snapshot tài chính vẫn được nội suy/giữ rank và vẽ nét đứt, có nhãn riêng. Không phân bổ doanh thu của một quốc gia thành các Tier toàn cầu.
+- **KPI:** đếm game duy nhất theo ID cửa hàng, tách số vị trí BXH chính thức và số bản ghi khám phá. Tỷ trọng thể loại chỉ mô tả mẫu game đang theo dõi, không đại diện thị phần toàn ngành.
+- **Lịch sử:** lọc theo game + cửa hàng + quốc gia + loại bảng, lấy các ngày gần nhất. Một snapshot chỉ tạo một điểm; ngày thiếu giữ `null`.
+- **AI:** kết quả phân tích tách bằng chứng snapshot có nguồn khỏi các giả thuyết gameplay, kiếm tiền và người chơi. Các giả thuyết cần kiểm chứng bằng nghiên cứu riêng.
 - **Giả lập:** dữ liệu tạo bởi nút "Simulate" trong MMP Stream được gắn nhãn **DEMO** và đếm riêng.
 - **Steam offline:** khi không gọi được Steam API, giao diện hiển thị `N/A` kèm cảnh báo thay vì số liệu mẫu.
-- **App Store "global":** Apple không có bảng xếp hạng toàn cầu nên mục này chỉ crawl Google Play.
-- **Google Play:** thư viện `google-play-scraper` không hỗ trợ bảng xếp hạng chính thức, nên "thứ hạng" Google Play là thứ tự kết quả tìm kiếm theo từ khóa, chỉ mang tính tham khảo.
+- **Mobile "global":** cả hai crawler mobile đều bỏ qua `global`; không dùng dữ liệu US để đại diện toàn cầu. Dữ liệu Google Play cũ ghi `global` được giữ nguyên để đối chiếu, với `source_country=us`.
+- **Google Play:** thứ tự tìm kiếm được lưu là `search_free` / `search_grossing`, hiển thị riêng. Các bản ghi cũ được nhận diện là `search_results` khi nâng cấp schema và cũng bị loại khỏi mô hình tài chính/tín hiệu thị trường.
+- **SteamSpy:** mẫu hoạt động không phải BXH bán chạy; không dùng mẫu này cho breakout hay ước tính doanh thu theo rank.
+- **LiveOps/tham khảo:** không tự tạo changelog, lịch cập nhật đối thủ hoặc tỷ lệ tăng doanh thu. Creative Spy và Blue Ocean giữ ý tưởng tham khảo, ẩn chỉ số chưa có nguồn xác minh.
 
-**Hiệu chỉnh mô hình:** ở tab **Cài Đặt → Hiệu Chỉnh Mô Hình**, nhập các game bạn biết doanh thu thật (kèm thứ hạng lúc đó). Hệ thống lấy trung vị tỷ lệ *thật / ước tính* theo từng (nền tảng, quốc gia) làm hệ số nhân cho mọi ước tính, giới hạn ×0.1–×10. Quốc gia chưa có dữ liệu dùng hệ số chung của nền tảng (khi có ≥2 điểm). Bảng hiển thị sai số trước/sau hiệu chỉnh của từng điểm.
+**Hiệu chỉnh mô hình:** ở **Cài Đặt → Hiệu Chỉnh Mô Hình**, chọn cửa hàng, quốc gia, loại bảng và nhập doanh thu thật trong kỳ, thứ hạng trung bình đại diện, ngày bắt đầu/kết thúc và URL nguồn. Hệ số trung vị *thật / mô hình* được tính riêng theo (cửa hàng, quốc gia, loại bảng), giới hạn ×0.1–×10; fallback chỉ trong cùng cửa hàng và loại bảng. Điểm mobile/pc cũ chưa tách cửa hàng được giữ riêng, không tự áp dụng sang iOS/Android. Chọn **Dành riêng để kiểm định** để đo MAPE ngoài tập hiệu chỉnh; cùng game và kỳ đo không được dùng đồng thời cho cả hai tập. Chưa có tập kiểm định thì giao diện ghi rõ chưa đánh giá được sai số dự báo.
 
 Tab **Thị Trường → Tín Hiệu Thị Trường** hiển thị: sức khỏe từng nguồn crawl (OK / cũ / lỗi), game **bứt phá bền vững** (tăng hạng đều qua nhiều lần crawl) và **xu hướng thể loại** tuần này so với tuần trước.
 
@@ -135,6 +147,8 @@ Tab **Thị Trường → Tín Hiệu Thị Trường** hiển thị: sức kh�
 .\.venv\Scripts\pip install -r requirements-dev.txt
 .\.venv\Scripts\python -m pytest -q
 ```
+
+GitHub Actions chạy pytest và kiểm tra cú pháp JavaScript trên mỗi push/PR. Các kiểm thử dùng database tạm và không gửi cảnh báo thật.
 
 ---
 
@@ -182,3 +196,8 @@ d:\game-trending-analyzer\
 - `GET /api/signals/genre-trends`: Tỷ trọng thể loại tuần này vs tuần trước (`platform`, `country`, `top_n_rank`).
 - `GET /api/calibration` · `POST /api/calibration` · `DELETE /api/calibration/{id}`: Quản lý điểm doanh thu thật & hệ số hiệu chỉnh.
 - `GET /api/game/{game_id}/revenue-history`: Doanh thu/lượt tải **ước tính** theo ngày, kèm `data_quality`.
+- `GET /api/game/{game_id}` và `/history`: nhận `platform`, `country`, `ranking_type`, `days`, `target_date` để giữ đúng ngữ cảnh bảng.
+- `GET /api/research/game/{game_id}?days=30&platform=mobile_appstore&ranking_type=top_grossing`: các chuỗi quốc gia cùng định nghĩa bảng và mốc sự kiện.
+- `POST /api/research/game/{game_id}/events`: thêm mốc với `event_date`, `event_type`, `title`, `source_url` HTTP(S), `notes` tùy chọn.
+- `DELETE /api/research/events/{event_id}`: xóa riêng một mốc sự kiện.
+- `GET /api/report?period=weekly&target_date=YYYY-MM-DD`: báo cáo 7 ngày kết thúc tại ngày đã chọn.

@@ -124,8 +124,12 @@ class BlueOceanFinder:
     """Provides market saturation radar and discovers untapped mobile sub-genres."""
 
     def __init__(self):
-        self.niches = MARKET_NICHES_DATABASE
-        self.aging_monopolies = AGING_MONOPOLIES_DATABASE
+        self.niches = [{**n, "competition_index": None, "revenue_potential": None, "cpi_estimate": "N/A",
+                        "classification_label": "Ý tưởng chưa kiểm chứng", "development_effort": "Cần lập dự toán riêng",
+                        "market_gap_analysis": "Giả thuyết nghiên cứu; cần dữ liệu thị trường và khảo sát người chơi để xác định nhu cầu, mức cạnh tranh và khả năng kinh doanh.",
+                        "source_url": None, "last_verified_at": None, "data_source": "reference_template"}
+                       for n in MARKET_NICHES_DATABASE]
+        self.aging_monopolies = []  # Unsupported claims about named competitors are not market evidence.
 
     def get_market_niches(self, classification: Optional[str] = None) -> List[Dict[str, Any]]:
         """Returns market niches filtered by ocean type (BLUE_OCEAN, GOLDEN_NICHE, RED_OCEAN)."""

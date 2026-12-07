@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from app.database.db import get_db_connection
+from app.data_quality import OFFICIAL_RANK_SQL, infer_rank_source
 
 # A chart is "stale" if its last successful crawl is older than this many hours
 STALE_AFTER_HOURS = 36
@@ -62,6 +63,7 @@ class MarketSignals:
                     status = "ok"
 
                 sources.append({
+                    "rank_source": infer_rank_source(g["platform"], g["ranking_type"]),
                     "platform": g["platform"],
                     "country": g["country"],
                     "ranking_type": g["ranking_type"],
@@ -131,7 +133,7 @@ class MarketSignals:
         """
         today = today or date.today()
         start = (today - timedelta(days=window_days - 1)).isoformat()
-        conditions = ["snapshot_date >= ?", "snapshot_date <= ?"]
+        conditions = ["snapshot_date >= ?", "snapshot_date <= ?", OFFICIAL_RANK_SQL]
         params: List[Any] = [start, today.isoformat()]
         if platform and platform != "all":
             if platform in ("pc", "mobile"):
@@ -228,7 +230,7 @@ class MarketSignals:
         this_start, this_end = MarketSignals._week_window(today)
         prev_start, prev_end = MarketSignals._week_window(today - timedelta(days=7))
 
-        conditions = ["snapshot_date >= ?", "snapshot_date <= ?", "rank <= ?",
+        conditions = ["snapshot_date >= ?", "snapshot_date <= ?", "rank <= ?", OFFICIAL_RANK_SQL,
                       "genre IS NOT NULL", "genre != ''"]
         params: List[Any] = [prev_start, this_end, top_n_rank]
         if platform and platform != "all":

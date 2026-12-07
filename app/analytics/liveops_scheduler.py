@@ -129,30 +129,13 @@ class LiveOpsScheduler:
         return self.event_templates
 
     def get_competitor_radar(self) -> Dict[str, Any]:
-        """Returns competitor update cadence and upcoming high-risk auction windows."""
-        today = datetime.now()
-        upcoming_windows = []
-
-        # Generate sample realistic upcoming collision milestones for the current/next month
-        for comp in self.competitor_schedules:
-            # Estimate next 2 patch windows
-            next_patch = today + timedelta(days=((today.day * 3 + hash(comp["publisher"])) % 24) + 2)
-            risk_level = "High" if "HoYoverse" in comp["publisher"] or "Garena" in comp["publisher"] else "Medium"
-            upcoming_windows.append({
-                "publisher": comp["publisher"],
-                "titles": comp["titles"],
-                "estimated_patch_date": next_patch.strftime("%Y-%m-%d"),
-                "weekday": next_patch.strftime("%A"),
-                "risk_level": risk_level,
-                "auction_impact": comp["ad_auction_impact"],
-                "advisory": comp["notes"]
-            })
-
-        upcoming_windows.sort(key=lambda x: x["estimated_patch_date"])
-
+        """No invented dates for named publishers; actual events live in research."""
         return {
-            "competitors": self.competitor_schedules,
-            "upcoming_clash_windows": upcoming_windows,
+            "competitors": [],
+            "upcoming_clash_windows": [],
+            "source_url": None,
+            "last_verified_at": None,
+            "status": "no_verified_schedule",
             "best_practices": [
                 "Nên tung bản cập nhật/Battle Pass vào Thứ Năm 10:00 UTC để người chơi kịp cập nhật trước đợt cao điểm cuối tuần.",
                 "Tránh set ngày chạy chiến dịch UA đỉnh điểm (Burst UA) trùng khớp vào ngày HoYoverse hoặc Supercell tung bản cập nhật lớn.",

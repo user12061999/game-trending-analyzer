@@ -77,7 +77,8 @@ async function executeComparison() {
             <img src="${ga.icon_url}" class="w-14 h-14 rounded-xl object-cover bg-slate-800 shadow" onerror="this.src='https://placehold.co/60x60/1e293b/white?text=A'">
             <div>
               <h3 class="font-bold text-white text-base">${ga.title}</h3>
-              <p class="text-xs text-slate-400">${ga.developer} • ${ga.genre}</p>
+              <p class="text-xs text-slate-400">${escHtml(ga.developer)} • ${escHtml(ga.genre)}</p>
+              <p class="text-[10px] text-amber-300">${escHtml(ga.country)} · ${escHtml(ga.ranking_type)} · ${escHtml(ga.rank_label)}</p>
               <span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-400 font-semibold mt-1 inline-block">${ga.platform.toUpperCase()}</span>
             </div>
           </div>
@@ -92,7 +93,7 @@ async function executeComparison() {
             </div>
             <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
               <span class="text-slate-400 text-[10px] block">Đánh Giá</span>
-              <span class="font-bold text-amber-400 text-sm">⭐ ${ga.score || '4.5'}</span>
+              <span class="font-bold text-amber-400 text-sm">⭐ ${formatRating(ga.score)}</span>
             </div>
           </div>
         </div>
@@ -102,7 +103,8 @@ async function executeComparison() {
             <img src="${gb.icon_url}" class="w-14 h-14 rounded-xl object-cover bg-slate-800 shadow" onerror="this.src='https://placehold.co/60x60/1e293b/white?text=B'">
             <div>
               <h3 class="font-bold text-white text-base">${gb.title}</h3>
-              <p class="text-xs text-slate-400">${gb.developer} • ${gb.genre}</p>
+              <p class="text-xs text-slate-400">${escHtml(gb.developer)} • ${escHtml(gb.genre)}</p>
+              <p class="text-[10px] text-amber-300">${escHtml(gb.country)} · ${escHtml(gb.ranking_type)} · ${escHtml(gb.rank_label)}</p>
               <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-400 font-semibold mt-1 inline-block">${gb.platform.toUpperCase()}</span>
             </div>
           </div>
@@ -117,7 +119,7 @@ async function executeComparison() {
             </div>
             <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
               <span class="text-slate-400 text-[10px] block">Đánh Giá</span>
-              <span class="font-bold text-amber-400 text-sm">⭐ ${gb.score || '4.5'}</span>
+              <span class="font-bold text-amber-400 text-sm">⭐ ${formatRating(gb.score)}</span>
             </div>
           </div>
         </div>

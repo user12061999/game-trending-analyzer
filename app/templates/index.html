@@ -102,6 +102,7 @@
           <p class="text-xs font-medium text-slate-400">Tổng Game Đang Theo Dõi</p>
           <h3 id="statTotalTracked" class="text-2xl font-bold text-white mt-1">--</h3>
           <p id="statPlatformSplit" class="text-xs text-slate-400 mt-0.5">PC: -- | iOS: -- | Android: --</p>
+          <p id="statRecordCount" class="text-[10px] text-slate-500 mt-1">Vị trí BXH: -- · Khám phá: --</p>
         </div>
         <div class="p-3 bg-indigo-500/10 rounded-xl text-indigo-400">
           <i data-lucide="layers" class="w-6 h-6"></i>
@@ -137,7 +138,7 @@
         <div>
           <p class="text-xs font-medium text-slate-400">Thể Loại Thống Trị</p>
           <h3 id="statDominantGenre" class="text-lg font-bold text-white mt-1">--</h3>
-          <p id="statGenreShare" class="text-xs text-amber-400 mt-0.5">Thị phần cao nhất</p>
+            <p id="statGenreShare" class="text-xs text-amber-400 mt-0.5">Tỷ trọng trong mẫu theo dõi</p>
         </div>
         <div class="p-3 bg-amber-500/10 rounded-xl text-amber-400">
           <i data-lucide="pie-chart" class="w-6 h-6"></i>
@@ -152,14 +153,8 @@
         <button onclick="switchCategory('market')" id="catBtn-market" class="cat-btn flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-lg shadow-indigo-900/40 transition-all cursor-pointer font-bold">
           <i data-lucide="layout-grid" class="w-4 h-4 text-white"></i> 📊 Thị Trường & Game Top
         </button>
-        <button onclick="switchCategory('growth')" id="catBtn-growth" class="cat-btn flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-all cursor-pointer">
-          <i data-lucide="video" class="w-4 h-4 text-purple-400"></i> 🚀 Creative & UA Studio
-        </button>
-        <button onclick="switchCategory('economy')" id="catBtn-economy" class="cat-btn flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-all cursor-pointer">
-          <i data-lucide="coins" class="w-4 h-4 text-amber-400"></i> 💰 Kinh Tế & LiveOps
-        </button>
-        <button onclick="switchCategory('producer')" id="catBtn-producer" class="cat-btn flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-all cursor-pointer">
-          <i data-lucide="scroll" class="w-4 h-4 text-cyan-400"></i> 📋 Producer & Chiến Lược
+        <button onclick="switchCategory('tools')" id="catBtn-tools" class="cat-btn flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-all cursor-pointer">
+          <i data-lucide="flask-conical" class="w-4 h-4 text-purple-400"></i> Công Cụ Thử Nghiệm & Tham Khảo
         </button>
         <button onclick="switchCategory('settings')" id="catBtn-settings" class="cat-btn flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-all cursor-pointer">
           <i data-lucide="settings" class="w-4 h-4 text-pink-400"></i> ⚙️ Cài Đặt & Logs
@@ -182,11 +177,11 @@
           </div>
           <div>
             <h4 class="font-bold text-white flex items-center gap-2">
-              Trợ Lý Tự Động Bóc Tách Gameplay & Kịch Bản Clone 1:1
+              Hồ Sơ Game, Dữ Liệu Theo Dõi & Giả Thuyết Thiết Kế
               <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 uppercase">TỨC THÌ</span>
             </h4>
             <p class="text-[11px] text-slate-300 mt-0.5">
-              Nhấp vào <strong class="text-emerald-400 font-semibold">bất kỳ tựa game nào</strong> bên dưới để hệ thống tự động bóc tách **Cơ chế & Vật lý 1:1, Kịch bản Pacing theo phút, Thoại cốt truyện, Code C# Unity & Game Design Document (GDD)**!
+              Nhấp vào <strong class="text-emerald-400 font-semibold">tựa game</strong> để xem lịch sử và nguồn dữ liệu. Nội dung thiết kế do AI hoặc template đề xuất cần được kiểm chứng.
             </p>
           </div>
         </div>
@@ -215,7 +210,7 @@
           <div class="flex items-center justify-between mb-4">
             <h3 class="text-sm font-bold text-white flex items-center gap-2">
               <i data-lucide="pie-chart" class="w-4 h-4 text-indigo-400"></i>
-              Thị Phần Thể Loại
+              Thể Loại Trong Mẫu Theo Dõi
             </h3>
             <span class="text-xs text-slate-400">Top 10 Genres</span>
           </div>
@@ -238,8 +233,11 @@
             <!-- Top 5 Mobile Grossing -->
             <div>
               <h3 class="text-sm font-bold text-emerald-300 flex items-center gap-2 mb-3">
-                <i data-lucide="dollar-sign" class="w-4 h-4"></i> Top 5 Mobile Grossing
+                <i data-lucide="dollar-sign" class="w-4 h-4"></i> Top 5 iOS Grossing
               </h3>
+              <select id="overviewCountry" onchange="loadOverview()" class="mb-2 bg-slate-900 border border-slate-700 rounded-lg p-1 text-xs">
+                {% for c in supported_countries %}{% if c.code != 'global' %}<option value="{{ c.code }}" {% if c.code == 'us' %}selected{% endif %}>{{ c.flag }} {{ c.name }}</option>{% endif %}{% endfor %}
+              </select>
               <div id="topMobileList" class="space-y-2.5"></div>
             </div>
           </div>
@@ -255,7 +253,7 @@
           <label class="text-slate-400 font-medium">Bảng Xếp Hạng:</label>
           <select id="pcRankingType" onchange="loadPCRankings()" class="bg-slate-900 border border-slate-700 text-white rounded-lg px-3 py-1.5 focus:outline-none">
             <option value="most_played">Top Most Played (CCU - Số người chơi)</option>
-            <option value="top_sellers">Top Sellers (Thịnh hành / Doanh thu)</option>
+            <option value="activity">Mẫu hoạt động SteamSpy (không phải Top Sellers)</option>
           </select>
 
           <label class="text-slate-400 font-medium ml-2">Thể loại:</label>
@@ -276,6 +274,11 @@
         </div>
       </div>
 
+      <div class="flex flex-wrap gap-3 text-xs">
+        <label>Cơ chế <select id="pcMechanicsFilter" onchange="loadPCRankings()" class="bg-slate-900 border border-slate-700 rounded-lg p-2"><option value="all">Tất cả / chưa lọc</option></select></label>
+        <label>Mô hình kinh doanh <select id="pcMonetizationFilter" onchange="loadPCRankings()" class="bg-slate-900 border border-slate-700 rounded-lg p-2"><option value="all">Tất cả / chưa lọc</option></select></label>
+        <button onclick="switchTab('intelligence'); showIntelPanel('segments')" class="text-indigo-300 underline">Biên tập nhãn phân khúc</button>
+      </div>
       <!-- PC Table -->
       <div class="glass-card rounded-2xl overflow-hidden border border-slate-800">
         <div class="overflow-x-auto">
@@ -306,7 +309,6 @@
           <div class="flex items-center gap-1.5">
             <span class="text-slate-400 font-medium">Quốc Gia:</span>
             <select id="mobileCountry" onchange="loadMobileRankings()" class="bg-slate-900 border border-slate-700 text-white rounded-lg px-3 py-1.5 focus:outline-none">
-              <option value="global">🌐 Toàn Cầu (Global)</option>
               <option value="vn">🇻🇳 Việt Nam (VN)</option>
               <option value="us">🇺🇸 United States (US)</option>
               <option value="kr">🇰🇷 Hàn Quốc (KR)</option>
@@ -321,7 +323,7 @@
 
           <div class="flex items-center gap-1.5">
             <span class="text-slate-400 font-medium">Kho Ứng Dụng:</span>
-            <select id="mobileStore" onchange="loadMobileRankings()" class="bg-slate-900 border border-slate-700 text-white rounded-lg px-3 py-1.5 focus:outline-none">
+            <select id="mobileStore" onchange="updateMobileRankingOptions()" class="bg-slate-900 border border-slate-700 text-white rounded-lg px-3 py-1.5 focus:outline-none">
               <option value="mobile">Tất Cả Mobile (iOS & Android)</option>
               <option value="mobile_appstore">🍎 Apple App Store</option>
               <option value="mobile_googleplay">🤖 Google Play Store</option>
@@ -344,6 +346,11 @@
       </div>
 
       <!-- Mobile Table -->
+      <p id="mobileSourceNote" class="text-xs text-amber-300">BXH chính thức và dữ liệu khám phá tìm kiếm được tách riêng.</p>
+      <div class="flex flex-wrap gap-3 text-xs">
+        <label>Cơ chế <select id="mobileMechanicsFilter" onchange="loadMobileRankings()" class="bg-slate-900 border border-slate-700 rounded-lg p-2"><option value="all">Tất cả / chưa lọc</option></select></label>
+        <label>Mô hình kinh doanh <select id="mobileMonetizationFilter" onchange="loadMobileRankings()" class="bg-slate-900 border border-slate-700 rounded-lg p-2"><option value="all">Tất cả / chưa lọc</option></select></label>
+      </div>
       <div class="glass-card rounded-2xl overflow-hidden border border-slate-800">
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs">
@@ -4030,6 +4037,33 @@
       </div>
     </div>
 
+    <div id="tabContent-research" class="hidden space-y-4">
+      <div class="glass-card p-4 rounded-xl space-y-3">
+        <h2 class="font-bold text-white">Nghiên cứu cùng game trên nhiều thị trường</h2>
+        <p class="text-xs text-slate-400">So sánh cùng cửa hàng và loại bảng. Mốc sự kiện do bạn nhập kèm nguồn; tương quan không chứng minh nguyên nhân.</p>
+        <div class="flex flex-wrap gap-2 text-xs">
+          <input id="researchSearch" placeholder="Tìm game theo tên..." class="bg-slate-900 border border-slate-700 p-2 rounded-lg" oninput="searchResearchGames()">
+          <select id="researchGame" onchange="loadResearch(true)" class="bg-slate-900 border border-slate-700 p-2 rounded-lg"><option value="">Chọn game</option></select>
+          <select id="researchChart" onchange="loadResearch()" class="bg-slate-900 border border-slate-700 p-2 rounded-lg"><option value="">Chọn cửa hàng / bảng</option></select>
+          <select id="researchDays" onchange="loadResearch()" class="bg-slate-900 border border-slate-700 p-2 rounded-lg"><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="90">90 ngày</option></select>
+        </div>
+        <p id="researchStatus" class="text-xs text-amber-300">Chọn một game để xem lịch sử.</p>
+      </div>
+      <div class="glass-card p-4 rounded-xl h-80"><canvas id="researchChartCanvas"></canvas></div>
+      <div class="glass-card p-4 rounded-xl space-y-3">
+        <h3 class="text-sm font-bold">Mốc sự kiện và nguồn</h3>
+        <form id="researchEventForm" onsubmit="saveResearchEvent(event)" class="flex flex-wrap gap-2 text-xs">
+          <input name="event_date" type="date" required class="bg-slate-900 border border-slate-700 p-2 rounded-lg" aria-label="Ngày sự kiện">
+          <select name="event_type" class="bg-slate-900 border border-slate-700 p-2 rounded-lg"><option value="update">Cập nhật</option><option value="sale">Giảm giá</option><option value="release">Ra mắt</option><option value="liveops">LiveOps</option><option value="other">Khác</option></select>
+          <input name="title" maxlength="160" required placeholder="Tên sự kiện" class="bg-slate-900 border border-slate-700 p-2 rounded-lg">
+          <input name="source_url" type="url" required placeholder="https://... nguồn thông tin" class="bg-slate-900 border border-slate-700 p-2 rounded-lg flex-1">
+          <input name="notes" maxlength="2000" placeholder="Ghi chú (tùy chọn)" class="bg-slate-900 border border-slate-700 p-2 rounded-lg">
+          <button class="px-3 py-2 rounded-lg bg-indigo-600 text-white">Thêm mốc</button>
+        </form>
+        <div id="researchEvents" class="space-y-2 text-xs text-slate-300"></div>
+      </div>
+    </div>
+
     <!-- TAB 8: REPORT VIEWER -->
     <div id="tabContent-report" class="hidden space-y-4">
       <div class="glass-card p-4 rounded-xl flex items-center justify-between gap-4">
@@ -4041,6 +4075,7 @@
           <p class="text-xs text-slate-400 mt-0.5">Báo cáo tự động tổng kết biến động thị trường PC & Mobile</p>
         </div>
         <div class="flex items-center gap-2">
+          <select id="reportPeriod" onchange="loadMarketReport()" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs"><option value="daily">Báo cáo ngày</option><option value="weekly">Báo cáo tuần</option></select>
           <button onclick="copyReportMarkdown()" class="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">
             <i data-lucide="copy" class="w-4 h-4"></i> Sao chép Markdown
           </button>
@@ -4065,7 +4100,7 @@
         </h2>
         <p class="text-xs text-slate-400 mt-1 leading-relaxed">
           Nhập các game bạn <b>biết doanh thu thật</b> (báo cáo tài chính, số liệu công bố, dữ liệu của chính studio) cùng thứ hạng tại thời điểm đó.
-          Hệ thống so sánh với mô hình và lấy <b>trung vị tỷ lệ thật / ước tính</b> theo từng quốc gia làm hệ số nhân cho mọi ước tính sau này
+          Hệ thống lấy <b>trung vị tỷ lệ thật / ước tính</b> riêng theo cửa hàng, quốc gia và loại bảng. Cần thứ hạng trung bình đại diện cho kỳ doanh thu
           (giới hạn trong khoảng <span id="calibBounds">0.1–10</span>). Quốc gia chưa có điểm dữ liệu dùng hệ số chung của nền tảng (cần ≥2 điểm).
         </p>
       </div>
@@ -4079,8 +4114,9 @@
           <div class="grid grid-cols-2 gap-2">
             <label class="block">Nền tảng
               <select name="platform" id="calibPlatform" onchange="toggleCalibPcFields()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-100">
-                <option value="mobile">Mobile</option>
-                <option value="pc">PC (Steam)</option>
+                <option value="mobile_appstore">iOS App Store</option>
+                <option value="mobile_googleplay">Android (nguồn BXH ngoài có xác minh)</option>
+                <option value="pc_steam">PC Steam</option>
               </select>
             </label>
             <label class="block">Quốc gia
@@ -4107,18 +4143,24 @@
               <input name="price" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-100">
             </label>
           </div>
-          <label class="block">Doanh thu thật / tháng (USD)
+          <label class="block">Doanh thu thật trong kỳ (USD)
             <input name="actual_monthly_revenue" type="number" min="1" step="any" required class="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-100">
           </label>
           <label class="block">Nguồn số liệu
-            <input name="source" placeholder="vd: Báo cáo Q3 2026 của publisher" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-100">
+            <input name="source" type="url" required placeholder="https://... nguồn số liệu" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-100">
           </label>
+          <div class="grid grid-cols-2 gap-2">
+            <label>Từ ngày <input name="period_start" type="date" required class="w-full mt-1 bg-slate-900 rounded p-2"></label>
+            <label>Đến ngày <input name="period_end" type="date" required class="w-full mt-1 bg-slate-900 rounded p-2"></label>
+          </div>
+          <label class="flex gap-2"><input name="is_validation" type="checkbox" value="1"> Dành riêng để kiểm định, không dùng tính hệ số</label>
           <button type="submit" class="w-full py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold">Lưu & tính lại hệ số</button>
         </form>
 
         <div class="glass-card p-4 rounded-xl space-y-3 xl:col-span-2">
           <h3 class="text-sm font-bold text-white">Hệ số đang áp dụng</h3>
           <div id="calibFactors" class="flex flex-wrap gap-2 text-xs"></div>
+          <p id="calibValidation" class="text-xs text-amber-300"></p>
           <h3 class="text-sm font-bold text-white pt-2">Điểm dữ liệu & sai số mô hình</h3>
           <div class="overflow-x-auto">
             <table class="w-full text-xs">
@@ -4160,6 +4202,7 @@
       </div>
     </div>
 
+    {% include 'intelligence.html' %}
   </main>
 
   <!-- GAME DETAIL INTELLIGENCE MODAL -->
@@ -4272,7 +4315,7 @@
           <div class="space-y-1">
             <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 uppercase tracking-wider flex items-center gap-1.5 w-fit">
               <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-              REVERSE-ENGINEERING & 1:1 GAMEPLAY CLONE BLUEPRINT
+                GIẢ THUYẾT THIẾT KẾ & KHUNG GAMEPLAY THAM KHẢO
             </span>
             <h4 class="text-sm font-bold text-white flex items-center gap-2">
               <i data-lucide="gamepad-2" class="w-4 h-4 text-emerald-400"></i>
@@ -4434,7 +4477,7 @@
             </div>
             <h4 class="text-sm font-bold text-white flex items-center gap-2">
               <i data-lucide="sparkles" class="w-4 h-4 text-purple-400"></i>
-              Tự Động Sinh Scene & Gán Toàn Bộ Components 1:1 Vào Unity Editor
+              Sinh Scene & Components Tham Khảo Cho Unity Editor
             </h4>
             <p class="text-xs text-slate-300 max-w-2xl leading-relaxed">
               Không cần kéo thả thủ công! Chỉ cần thêm file script <b>GameRadarImporter.cs</b> vào thư mục <code class="text-purple-300 bg-slate-900 px-1.5 py-0.5 rounded border border-slate-800">Assets/Editor/</code> của project Unity, bạn có thể bấm 1 nút để tự động kết nối web này và dựng ngay Scene playable hoàn chỉnh!
@@ -4656,17 +4699,17 @@
             </div>
             <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
               <span class="text-[10px] text-amber-400 font-semibold uppercase tracking-wider flex items-center gap-1">
-                <i data-lucide="gem" class="w-3 h-3"></i> Blended ARPU
+                <i data-lucide="gem" class="w-3 h-3"></i> Doanh Thu / Lượt Tải
               </span>
               <h4 id="sensorArpu" class="text-lg font-black text-amber-300 mt-1">--</h4>
-              <p class="text-[10px] text-slate-400 mt-0.5">Doanh thu / Mỗi lượt tải</p>
+              <p class="text-[10px] text-slate-400 mt-0.5">Tỷ số hai ước tính, không phải ARPU</p>
             </div>
             <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
               <span class="text-[10px] text-purple-400 font-semibold uppercase tracking-wider flex items-center gap-1">
                 <i data-lucide="zap" class="w-3 h-3"></i> Monetization Score
               </span>
-              <h4 id="sensorMonetizationScore" class="text-lg font-black text-purple-300 mt-1">--/100</h4>
-              <p class="text-[10px] text-slate-400 mt-0.5">Hiệu suất thương mại</p>
+              <h4 id="sensorMonetizationScore" class="text-lg font-black text-purple-300 mt-1">N/A</h4>
+              <p class="text-[10px] text-slate-400 mt-0.5">Chưa có thang đo đã kiểm định</p>
             </div>
           </div>
         </div>
@@ -4715,7 +4758,7 @@
         </div>
 
         <!-- Country Tier Revenue Breakdown (3 Cards) -->
-        <div class="space-y-2">
+        <div id="sensorCountryTiers" class="space-y-2 hidden">
           <div class="flex items-center justify-between">
             <h4 class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
               <i data-lucide="globe-2" class="w-4 h-4 text-indigo-400"></i>
@@ -4855,6 +4898,8 @@
         </div>
 
         <!-- Historical Rank Stats Row -->
+        <p id="modalChartContext" class="text-xs text-amber-300"></p>
+        <button onclick="closeGameModal(); openResearchGame(currentActiveModalGameId, currentActiveModalGameTitle)" class="px-3 py-2 rounded-lg bg-indigo-600 text-xs text-white">So sánh nhiều thị trường & mốc sự kiện</button>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
           <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
             <p class="text-[10px] text-slate-400 uppercase font-semibold">Rank Hiện Tại</p>
@@ -5067,13 +5112,13 @@
           </div>
           <div class="glass-card p-4 rounded-xl border border-indigo-500/30 bg-indigo-950/10">
             <span class="text-[10px] text-indigo-400 uppercase font-semibold">Chu Kỳ Cập Nhật LiveOps</span>
-            <h4 id="liveopsCadence" class="text-xl font-black text-indigo-300 mt-1">~ 28 ngày</h4>
+            <h4 id="liveopsCadence" class="text-xl font-black text-indigo-300 mt-1">N/A</h4>
             <span class="text-[11px] text-slate-400">Dự kiến đợt kế: <span id="liveopsNextUpdate" class="text-white font-medium">--</span></span>
           </div>
           <div class="glass-card p-4 rounded-xl border border-rose-500/30 bg-rose-950/10">
             <span class="text-[10px] text-rose-400 uppercase font-semibold">Tác Động Doanh Thu Ước Tính</span>
-            <h4 id="liveopsRevenueSpike" class="text-xl font-black text-rose-300 mt-1">+85% IAP</h4>
-            <span class="text-[11px] text-rose-300/70">Đạt đỉnh trong 7 ngày đầu</span>
+            <h4 id="liveopsRevenueSpike" class="text-xl font-black text-rose-300 mt-1">N/A</h4>
+            <span class="text-[11px] text-rose-300/70">Chưa có dữ liệu để đo tác động</span>
           </div>
         </div>
 
@@ -5243,6 +5288,8 @@
   <script src="/static/js/studio-tools.js"></script>
   <script src="/static/js/steam.js"></script>
   <script src="/static/js/calibration.js"></script>
+  <script src="/static/js/research.js"></script>
+  <script src="/static/js/intelligence.js"></script>
   <script src="/static/js/init.js"></script>
 </body>
 </html>

@@ -36,7 +36,7 @@ TIER_DOWNLOADS_BENCHMARK = {
 
 class RevenueEstimator:
     @staticmethod
-    def estimate_mobile_revenue(rank: int, country: str = "us", ranking_type: str = "top_grossing", calibrated: bool = True) -> Dict[str, Any]:
+    def estimate_mobile_revenue(rank: int, country: str = "us", ranking_type: str = "top_grossing", calibrated: bool = True, platform: str = "mobile") -> Dict[str, Any]:
         """
         Estimates daily and monthly gross revenue for a mobile game.
         Formula: Revenue(rank) = R_1 * (rank ^ -0.84)
@@ -55,10 +55,10 @@ class RevenueEstimator:
             # Top Grossing power-law
             daily_rev = int(r1 * (rank ** -0.84))
 
-        factor = RevenueEstimator._calibration_factor("mobile", country_key) if calibrated else 1.0
+        factor = RevenueEstimator._calibration_factor(platform, country_key, ranking_type) if calibrated else 1.0
         daily_rev = int(daily_rev * factor)
 
-        # Add reasonable confidence interval range (-15% to +20%)
+        # Assumed scenario bounds, not a statistically validated confidence interval.
         low_daily = int(daily_rev * 0.85)
         high_daily = int(daily_rev * 1.20)
 
@@ -72,6 +72,7 @@ class RevenueEstimator:
             "monthly_revenue": monthly_est,
             "monthly_revenue_formatted": RevenueEstimator._format_currency_range(low_monthly, high_monthly),
             "calibration_factor": round(factor, 3),
+            **RevenueEstimator._estimate_metadata(platform, country_key, ranking_type, calibrated),
         }
 
     @staticmethod
@@ -150,7 +151,7 @@ class RevenueEstimator:
         else:
             daily_rev = int(800000 * (rank ** -0.92))
 
-        factor = RevenueEstimator._calibration_factor("pc", "global") if calibrated else 1.0
+        factor = RevenueEstimator._calibration_factor("pc_steam", "global", "most_played") if calibrated else 1.0
         daily_rev = int(daily_rev * factor)
 
         low_d = int(daily_rev * 0.85)
@@ -164,6 +165,7 @@ class RevenueEstimator:
             "lifetime_gross": lifetime_gross,
             "lifetime_formatted": lifetime_formatted,
             "calibration_factor": round(factor, 3),
+            **RevenueEstimator._estimate_metadata("pc_steam", "global", "most_played", calibrated),
         }
 
     @staticmethod
@@ -185,13 +187,22 @@ class RevenueEstimator:
         }
 
     @staticmethod
-    def _calibration_factor(platform: str, country: str) -> float:
+    def _calibration_factor(platform: str, country: str, ranking_type: str = "top_grossing") -> float:
         """Multiplier learned from user-entered real revenue figures (1.0 if none / on error)."""
         try:
             from app.analytics.calibration import get_factor
-            return get_factor(platform, country)
+            return get_factor(platform, country, ranking_type)
         except Exception:
             return 1.0
+
+    @staticmethod
+    def _estimate_metadata(platform, country, ranking_type, calibrated):
+        from app.analytics.calibration import get_calibration_status
+        return {
+            "range_kind": "scenario_bounds", "monthly_basis": "daily_run_rate_30d", "is_model_estimate": True,
+            "calibration_status": get_calibration_status(platform, country, ranking_type) if calibrated else "uncalibrated",
+            "note": "Khoảng kịch bản giả định; chưa phải khoảng tin cậy thống kê. Mức tháng = mức ngày ×30.",
+        }
 
     @staticmethod
     def _parse_price(price_str: str) -> float:

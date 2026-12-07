@@ -1,7 +1,6 @@
 """Revenue & Download Historical Estimation Engine (rank-based power-law model).
 
-Calculates multi-day estimated revenue/download curves, country tier attribution,
-blended ARPU, and lifecycle phase diagnostics for any tracked PC or Mobile game.
+Calculates multi-day estimated revenue/download curves and explicitly modelled trends.
 
 IMPORTANT: every revenue / download number here is a MODEL ESTIMATE derived from
 chart rank. Only the rank itself comes from real crawl snapshots, and each timeline
@@ -13,33 +12,12 @@ from typing import Dict, Any, List, Tuple
 
 from app.database.db import get_db_connection
 from app.analytics.revenue_estimator import RevenueEstimator
-
-
-# Assumed (not measured) split of revenue/downloads across country tiers.
-TIER_SPLITS = {
-    "tier_1": {
-        "name": "Tier 1 (US, JP, KR, UK, DE)",
-        "rev_share": 0.645,
-        "dl_share": 0.28,
-        "countries": ["Mỹ 🇺🇸", "Nhật Bản 🇯🇵", "Hàn Quốc 🇰🇷", "Đức 🇩🇪", "Anh 🇬🇧"],
-    },
-    "tier_2": {
-        "name": "Tier 2 (FR, CA, TW, AU, IT)",
-        "rev_share": 0.215,
-        "dl_share": 0.22,
-        "countries": ["Đài Loan 🇹🇼", "Pháp 🇫🇷", "Canada 🇨🇦", "Úc 🇦🇺"],
-    },
-    "tier_3": {
-        "name": "Tier 3 (VN, BR, ID, IN, PH, TH)",
-        "rev_share": 0.14,
-        "dl_share": 0.50,
-        "countries": ["Việt Nam 🇻🇳", "Brazil 🇧🇷", "Indonesia 🇮🇩", "Thái Lan 🇹🇭", "Philippines 🇵🇭"],
-    },
-}
+from app.analytics.trend_analyzer import TrendAnalyzer
+from app.data_quality import can_estimate
 
 
 class RevenueHistoryEngine:
-    """Calculates N-day estimated revenue/download trends, ARPU, and lifecycle diagnostics."""
+    """Calculates N-day scenarios, never measured ARPU or country revenue splits."""
 
     @staticmethod
     def _load_rows(game_id: str) -> List[Dict[str, Any]]:
@@ -55,52 +33,28 @@ class RevenueHistoryEngine:
             """, (game_id,))
             rows = [dict(r) for r in cursor.fetchall()]
 
-            # If no direct match by game_id, try finding by title substring
-            if not rows:
-                cursor.execute("""
-                    SELECT snapshot_date, rank, player_count, price, platform, country, ranking_type,
-                           title, developer, genre, icon_url, game_id
-                    FROM snapshots
-                    WHERE title LIKE ? OR game_id LIKE ?
-                    ORDER BY snapshot_date ASC
-                """, (f"%{game_id}%", f"%{game_id}%"))
-                rows = [dict(r) for r in cursor.fetchall()]
         finally:
             conn.close()
         return rows
 
     @staticmethod
-    def get_game_revenue_history(game_id: str, days: int = 30) -> Dict[str, Any]:
+    def get_game_revenue_history(game_id: str, days: int = 30, platform=None, country=None, ranking_type=None, target_date=None) -> Dict[str, Any]:
         """Returns N-day estimated revenue, downloads, ARPU and lifecycle intelligence."""
-        rows = RevenueHistoryEngine._load_rows(game_id)
+        latest = TrendAnalyzer()._latest_chart_record(game_id, platform, country, ranking_type, target_date or date.today().isoformat())
+        if not latest or not can_estimate(latest):
+            note = "Chưa có dữ liệu game." if not latest else "Không ước tính doanh thu/lượt tải từ vị trí tìm kiếm hoặc mẫu hoạt động."
+            return {"game_id": game_id, "status": "unavailable", "timeline": [], "metrics_summary": {}, "tier_breakdown": {},
+                    "lifecycle": {"phase": "Chưa có ước tính", "description": note},
+                    "data_quality": {"actual_snapshot_days": 0, "days_requested": days, "coverage_pct": 0,
+                                     "has_reliable_wow": False, "is_model_estimate": True, "note": note}}
+        rows = [r for r in RevenueHistoryEngine._load_rows(game_id) if r["snapshot_date"] <= (target_date or date.today().isoformat())]
 
-        if rows:
-            latest_record = rows[-1]
-            title = latest_record.get("title") or game_id
-            platform = latest_record.get("platform", "mobile_appstore")
-            genre = latest_record.get("genre", "Action")
-            country = latest_record.get("country", "global")
-            base_rank = latest_record.get("rank") or 15
-            player_count = latest_record.get("player_count") or 0
-            price_str = latest_record.get("price") or "$0.00"
-            icon_url = latest_record.get("icon_url", "")
-            # Only use snapshots from the same chart as the latest record; mixing ranks
-            # from different countries / chart types would produce a meaningless series.
-            rows = [
-                r for r in rows
-                if r.get("platform") == latest_record.get("platform")
-                and r.get("country") == latest_record.get("country")
-                and r.get("ranking_type") == latest_record.get("ranking_type")
-            ]
-        else:
-            title = game_id.replace("_", " ").title()
-            platform = "mobile_appstore"
-            genre = "Action"
-            country = "global"
-            base_rank = 18
-            player_count = 0
-            price_str = "$0.00"
-            icon_url = ""
+        latest_record = latest
+        title, platform, country = latest["title"], latest["platform"], latest["country"]
+        genre, base_rank = latest.get("genre"), latest["rank"]
+        player_count, price_str = latest.get("player_count") or 0, latest.get("price") or ""
+        icon_url = latest.get("icon_url", "")
+        rows = [r for r in rows if all(r[key] == latest[key] for key in ("platform", "country", "ranking_type"))]
 
         is_pc = "pc" in platform.lower() or "steam" in platform.lower()
 
@@ -110,7 +64,7 @@ class RevenueHistoryEngine:
             if d_str:
                 snapshot_map[d_str] = r
 
-        today = date.today()
+        today = date.fromisoformat(target_date) if target_date else date.today()
         window_dates = [today - timedelta(days=i) for i in range(days - 1, -1, -1)]
         rank_by_date = RevenueHistoryEngine._fill_rank_series(window_dates, snapshot_map, base_rank)
 
@@ -124,13 +78,14 @@ class RevenueHistoryEngine:
             snap = snapshot_map.get(cur_date_str)
 
             if is_pc:
-                p_cnt = (snap.get("player_count") if snap else None) or player_count
-                day_est = RevenueEstimator.estimate_steam_revenue(day_rank, p_cnt, price_str)
+                p_cnt = snap.get("player_count", 0) if snap else player_count
+                day_est = RevenueEstimator.estimate_steam_revenue(day_rank, p_cnt, snap.get("price", price_str) if snap else price_str)
                 d_rev = day_est.get("daily_revenue", 0)
                 d_dl = day_est.get("estimated_units_sold_daily", 0)
             else:
-                d_rev = RevenueEstimator.estimate_mobile_revenue(day_rank, country=country).get("daily_revenue", 0)
-                d_dl = RevenueEstimator.estimate_mobile_downloads(day_rank, country=country).get("daily_downloads", 0)
+                rtype = latest_record["ranking_type"].removeprefix("external_")
+                d_rev = RevenueEstimator.estimate_mobile_revenue(day_rank, country=country, ranking_type=rtype, platform=platform).get("daily_revenue", 0)
+                d_dl = RevenueEstimator.estimate_mobile_downloads(day_rank, country=country, ranking_type=rtype).get("daily_downloads", 0)
 
             running_cum_rev += d_rev
             running_cum_dl += d_dl
@@ -143,7 +98,8 @@ class RevenueHistoryEngine:
                 "cumulative_revenue": running_cum_rev,
                 "cumulative_downloads": running_cum_dl,
                 "rank": day_rank,
-                "arpu": round(d_rev / max(1, d_dl), 2),
+                "revenue_per_install": round(d_rev / max(1, d_dl), 2),
+                "is_model_estimate": True,
                 "is_weekend": cur_date.weekday() in (5, 6),
                 # "snapshot"     = rank observed by a crawl that day
                 # "interpolated" = gap between two crawls (linear)
@@ -179,27 +135,6 @@ class RevenueHistoryEngine:
             wow_growth_pct, has_real_wow, actual_days, days
         )
 
-        # Monetization Efficiency Score (1 - 100)
-        base_score = min(85, int(blended_arpu * 26))
-        growth_bonus = max(-15, min(15, int(wow_growth_pct * 0.6))) if has_real_wow else 0
-        monetization_score = max(20, min(98, base_score + growth_bonus + 10))
-
-        tier_breakdown = {}
-        for key, t in TIER_SPLITS.items():
-            rev = int(total_rev * t["rev_share"])
-            dl = int(total_dl * t["dl_share"])
-            tier_breakdown[key] = {
-                "name": t["name"],
-                "share_pct": round(t["rev_share"] * 100, 1),
-                "revenue": rev,
-                "revenue_formatted": RevenueHistoryEngine._format_currency(rev),
-                "downloads": dl,
-                "downloads_formatted": RevenueHistoryEngine._format_number(dl),
-                "arpu": round(rev / max(1, dl), 2),
-                "countries": t["countries"],
-                "is_assumed_split": True,
-            }
-
         return {
             "game_id": game_id,
             "title": title,
@@ -218,9 +153,9 @@ class RevenueHistoryEngine:
                 "average_daily_revenue_formatted": RevenueHistoryEngine._format_currency(avg_daily_rev),
                 "average_daily_downloads": avg_daily_dl,
                 "average_daily_downloads_formatted": RevenueHistoryEngine._format_number(avg_daily_dl),
-                "blended_arpu": blended_arpu,
-                "blended_arpu_formatted": f"${blended_arpu:.2f}",
-                "monetization_score": monetization_score,
+                "revenue_per_install": blended_arpu,
+                "revenue_per_install_formatted": f"${blended_arpu:.2f}",
+                "monetization_score": None,
                 "wow_growth_pct": wow_growth_pct,
             },
             "data_quality": {
@@ -229,10 +164,12 @@ class RevenueHistoryEngine:
                 "coverage_pct": coverage_pct,
                 "has_reliable_wow": has_real_wow,
                 "is_model_estimate": True,
+                "range_kind": "scenario_bounds",
+                "aggregation_basis": "sum_of_daily_model_estimates",
                 "note": (
                     "Doanh thu & lượt tải là ƯỚC TÍNH từ mô hình Power-law theo thứ hạng, không phải số liệu thật. "
                     f"{actual_days}/{days} ngày có thứ hạng crawl thật; các ngày còn lại được nội suy tuyến tính "
-                    "hoặc giữ nguyên thứ hạng gần nhất. Tỷ trọng theo Tier quốc gia là giả định."
+                    "hoặc giữ nguyên thứ hạng gần nhất. Tỷ số doanh thu/lượt tải không phải ARPU; khoảng kịch bản chưa được kiểm định thống kê."
                 ),
             },
             "lifecycle": {
@@ -241,7 +178,7 @@ class RevenueHistoryEngine:
                 "wow_growth_pct": wow_growth_pct,
                 "badge_color": badge_color,
             },
-            "tier_breakdown": tier_breakdown,
+            "tier_breakdown": {},
         }
 
     @staticmethod

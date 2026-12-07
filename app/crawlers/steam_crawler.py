@@ -59,7 +59,7 @@ class SteamCrawler:
                             "developer": item.get("developer"),
                             "genre": item.get("genre", "Action / PC Game"),
                             "price": f"${int(item.get('price', 0)) / 100:.2f}" if item.get("price") else "Free",
-                            "score": round(float(item.get("positive", 0)) / max(1, item.get("positive", 0) + item.get("negative", 0)) * 5.0, 1),
+                            "score": round(float(item.get("positive", 0)) / (item.get("positive", 0) + item.get("negative", 0)) * 5.0, 1) if item.get("positive", 0) + item.get("negative", 0) else None,
                             "estimated_downloads": f"{item.get('owners', 'Unknown')} owners",
                             "ccu": item.get("ccu", 0)
                         }
@@ -95,7 +95,7 @@ class SteamCrawler:
                         developer = meta.get("developer") or "Steam Creator"
                         genre = meta.get("genre") or "PC Game"
                         price = meta.get("price") or "Free to Play"
-                        score = meta.get("score") or 4.5
+                        score = meta.get("score")
                         downloads = meta.get("estimated_downloads") or f"{peak:,} peak CCU"
 
                         icon_url = f"https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/header.jpg"
@@ -115,6 +115,9 @@ class SteamCrawler:
                             "developer": developer,
                             "genre": genre,
                             "score": score,
+                            "score_source": "steamspy_reviews" if score is not None else "unavailable",
+                            "rank_source": "official_chart",
+                            "source_url": STEAM_CHARTS_URL,
                             "price": price,
                             "player_count": ccu,
                             "estimated_downloads": downloads,
@@ -157,7 +160,10 @@ class SteamCrawler:
                             "week_number": week_str,
                             "platform": "pc_steam",
                             "country": "global",
-                            "ranking_type": "top_sellers",
+                            "ranking_type": "activity",
+                            "rank_source": "activity_sample",
+                            "score_source": "steamspy_reviews" if item.get("positive", 0) + item.get("negative", 0) else "unavailable",
+                            "source_url": STEAM_SPY_TOP_2WEEKS,
                             "rank": rank,
                             "game_id": appid,
                             "title": title,

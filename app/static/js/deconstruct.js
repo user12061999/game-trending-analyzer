@@ -32,12 +32,12 @@ async function loadModalDeconstruct(forceReload = false, useAiLlm = false, custo
       </div>
       <div class="space-y-1">
         <span class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${useAiLlm ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'}">
-          ${useAiLlm ? '✨ ĐANG PHÂN TÍCH SÂU BẰNG AI (GEMINI ENGINE)' : '⚙️ ĐANG BÓC TÁCH BLUEPRINT 1:1'}
+          ${useAiLlm ? '✨ ĐANG ĐỀ XUẤT GIẢ THUYẾT THIẾT KẾ BẰNG AI' : '⚙️ ĐANG TẠO KHUNG THIẾT KẾ THAM KHẢO'}
         </span>
         <h4 class="text-base font-bold text-white">${useAiLlm ? 'AI Đang Bóc Tách Kịch Bản, Cơ Chế & Vật Lý Riêng Cho' : 'Đang Bóc Tách Gameplay Chuẩn Hoá Cho'} "${title}"...</h4>
       </div>
       <p class="text-xs text-slate-400 max-w-lg mx-auto leading-relaxed">
-        Hệ thống đang trích xuất: Động học Kinematics 1:1, Ma trận Combo kỹ năng, Kịch bản Pacing 10 giai đoạn kèm Tension Score, Cốt truyện 3 hồi và 5 bộ mã nguồn Unity C#...
+        Hệ thống đề xuất cơ chế điều khiển, nhịp độ, cốt truyện và mã nguồn tham khảo từ AI hoặc template; các thông số chưa được đo từ game gốc.
       </p>
       <div class="w-48 h-1.5 mx-auto bg-slate-800 rounded-full overflow-hidden">
         <div class="h-full bg-gradient-to-r from-amber-500 to-orange-500 rounded-full animate-pulse" style="width: 85%"></div>
@@ -212,7 +212,7 @@ function renderModalDeconstructResults(data) {
             Lưu & Gọi Gemini
           </button>
         </div>
-        <span class="text-xs text-slate-400 font-medium">Bản thiết kế kỹ thuật phục vụ Clone & Nâng Cấp Gameplay 1:1</span>
+        <span class="text-xs text-slate-400 font-medium">Giả thuyết thiết kế tham khảo, cần thử nghiệm và kiểm chứng</span>
       </div>
     </div>
 
@@ -220,7 +220,7 @@ function renderModalDeconstructResults(data) {
     <div class="space-y-3">
       <h4 class="text-xs font-bold text-white flex items-center gap-2 border-b border-slate-800 pb-2">
         <i data-lucide="crosshair" class="w-4 h-4 text-emerald-400"></i>
-        1. Cơ Chế Điều Khiển, Vật Lý 1:1 & Game Feel (Kinematics & Tuning)
+        1. Đề Xuất Điều Khiển, Vật Lý & Game Feel (chưa đo từ game gốc)
       </h4>
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
         <div class="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1">

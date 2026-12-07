@@ -45,8 +45,8 @@ async def home(request: Request):
 
 # --- API Endpoints ---
 @router.get("/api/overview")
-async def get_overview(target_date: Optional[str] = None):
-    return analyzer.get_market_overview(target_date=target_date)
+async def get_overview(target_date: Optional[date] = None, country: str = "us", mobile_platform: str = "mobile_appstore"):
+    return analyzer.get_market_overview(target_date=target_date.isoformat() if target_date else None, country=country, mobile_platform=mobile_platform)
 
 @router.get("/api/rankings")
 async def get_rankings(
@@ -57,7 +57,8 @@ async def get_rankings(
     search: Optional[str] = None,
     target_date: Optional[str] = None,
     limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0)
+    offset: int = Query(0, ge=0),
+    mechanics: Optional[str] = None, monetization: Optional[str] = None
 ):
     return analyzer.get_rankings(
         platform=platform,
@@ -67,7 +68,8 @@ async def get_rankings(
         search_query=search,
         target_date=target_date,
         limit=limit,
-        offset=offset
+        offset=offset,
+        mechanics=mechanics, monetization=monetization
     )
 
 @router.get("/api/genres")
@@ -75,8 +77,8 @@ async def get_genres(platform: Optional[str] = "all", country: Optional[str] = "
     return analyzer.get_genre_distribution(platform=platform, country=country, target_date=target_date)
 
 @router.get("/api/report")
-async def get_report(target_date: Optional[str] = None, period: str = "daily"):
-    return report_generator.generate_market_report(target_date=target_date, period=period)
+async def get_report(target_date: Optional[date] = None, period: str = Query("daily", pattern="^(daily|weekly)$")):
+    return report_generator.generate_market_report(target_date=target_date.isoformat() if target_date else None, period=period)
 
 @router.get("/api/export/excel")
 async def export_excel(target_date: Optional[str] = None):
@@ -107,8 +109,9 @@ async def search_games_api(q: str = Query("", min_length=1), limit: int = Query(
     return analyzer.search_games(query=q, limit=limit)
 
 @router.get("/api/compare")
-async def compare_games_api(game_a: str = Query(...), game_b: str = Query(...)):
-    return analyzer.compare_games(game_id_a=game_a, game_id_b=game_b)
+async def compare_games_api(game_a: str = Query(...), game_b: str = Query(...), country: Optional[str] = None,
+                            ranking_type: Optional[str] = None, days: int = Query(30, ge=7, le=90)):
+    return analyzer.compare_games(game_id_a=game_a, game_id_b=game_b, country=country, ranking_type=ranking_type, days=days)
 
 @router.get("/api/meta")
 async def get_metadata():
@@ -120,8 +123,9 @@ async def get_metadata():
     }
 
 @router.get("/api/game/{game_id}/history")
-async def get_game_history(game_id: str, days: int = 30):
-    return analyzer.get_game_history(game_id=game_id, limit_days=days)
+async def get_game_history(game_id: str, days: int = Query(30, ge=1, le=365), platform: Optional[str] = None,
+                            country: Optional[str] = None, ranking_type: Optional[str] = None, target_date: Optional[date] = None):
+    return analyzer.get_game_history(game_id, days, platform, country, ranking_type, target_date.isoformat() if target_date else None)
 
 @router.get("/api/game/{game_id}/screenshots")
 def get_game_screenshots_api(
@@ -159,17 +163,20 @@ def get_game_screenshots_api(
     )
 
 @router.get("/api/game/{game_id}")
-async def get_game_details_api(game_id: str):
-    details = analyzer.get_game_details(game_id)
+async def get_game_details_api(game_id: str, platform: Optional[str] = None, country: Optional[str] = None,
+                               ranking_type: Optional[str] = None, days: int = Query(30, ge=1, le=365), target_date: Optional[date] = None):
+    details = analyzer.get_game_details(game_id, platform, country, ranking_type, days, target_date.isoformat() if target_date else None)
     if not details:
         return {"error": "Game not found"}
     return details
 
 # --- Estimated Revenue & Download History (rank-based model) ---
 @router.get("/api/game/{game_id}/revenue-history")
-async def get_game_revenue_history_api(game_id: str, days: int = Query(30, ge=7, le=90)):
+async def get_game_revenue_history_api(game_id: str, days: int = Query(30, ge=7, le=90), platform: Optional[str] = None,
+                                      country: Optional[str] = None, ranking_type: Optional[str] = None, target_date: Optional[date] = None):
     """Returns 30-day historical revenue, download curves, ARPU and lifecycle phase."""
-    return RevenueHistoryEngine.get_game_revenue_history(game_id=game_id, days=days)
+    return RevenueHistoryEngine.get_game_revenue_history(game_id=game_id, days=days, platform=platform, country=country,
+        ranking_type=ranking_type, target_date=target_date.isoformat() if target_date else None)
 
 
 # --- Market signals (built only from real crawl data) ---

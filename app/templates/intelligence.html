@@ -1,0 +1,118 @@
+<div id="tabContent-intelligence" class="hidden space-y-4">
+  <div class="glass-card p-4 rounded-xl space-y-3">
+    <h2 class="text-base font-bold">Đối thủ & Nghiên cứu cá nhân</h2>
+    <p class="text-xs text-slate-400">Theo dõi trực tiếp cửa hàng, nhập BXH có nguồn, đối chiếu review và lưu phân khúc nghiên cứu.</p>
+    <div class="flex flex-wrap gap-2 text-xs" id="intelNavigation">
+      <button data-panel="monitor" class="px-3 py-2 rounded-lg bg-indigo-600">1. Theo dõi chủ động</button>
+      <button data-panel="android" class="px-3 py-2 rounded-lg bg-slate-800">2. Nguồn Android</button>
+      <button data-panel="reviews" class="px-3 py-2 rounded-lg bg-slate-800">3. Review theo thời gian</button>
+      <button data-panel="segments" class="px-3 py-2 rounded-lg bg-slate-800">4. Phân khúc</button>
+      <button data-panel="brief" class="px-3 py-2 rounded-lg bg-slate-800">5. Bản tin cá nhân</button>
+    </div>
+    <p id="intelMessage" class="text-xs text-amber-300" role="status"></p>
+  </div>
+
+  <section data-intel-panel="monitor" class="space-y-4">
+    <form id="intelTargetForm" class="glass-card p-4 rounded-xl space-y-3 text-xs">
+      <h3 class="font-bold text-sm">Theo dõi game và thị trường cụ thể</h3>
+      <p class="text-slate-400">Có thể nhập ID game ngoài các bảng Top đã thu thập. Steam theo dõi giá cửa hàng US; appdetails không cung cấp build version/rating.</p>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <label>Cửa hàng<select name="platform" id="intelTargetPlatform" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"><option value="mobile_appstore">iOS App Store</option><option value="mobile_googleplay">Android Google Play</option><option value="pc_steam">PC Steam</option></select></label>
+        <label>ID game<input name="game_id" required maxlength="200" placeholder="ios_123 / gp_com.game / Steam AppID" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"></label>
+        <label>Tên hiển thị<input name="title" maxlength="200" placeholder="Tên game (tùy chọn)" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"></label>
+        <label>Thị trường<select name="country" id="intelTargetCountry" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2">{% for c in supported_countries %}<option value="{{ c.code }}" {% if c.code == 'vn' %}selected{% endif %}>{{ c.flag }} {{ c.name }}</option>{% endfor %}</select></label>
+        <label>Bảng theo dõi<select name="ranking_type" id="intelTargetRanking" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"><option value="top_grossing">Top Grossing</option><option value="top_free">Top Free</option><option value="most_played">Steam Most Played</option></select></label>
+        <button class="bg-indigo-600 rounded-lg p-2 self-end">Thêm mục tiêu</button>
+      </div>
+    </form>
+    <div class="glass-card p-4 rounded-xl space-y-3">
+      <div class="flex flex-wrap justify-between gap-2 text-xs">
+        <h3 class="font-bold text-sm">Mục tiêu & Trạng thái nguồn</h3>
+        <div class="flex gap-2"><button id="intelRefresh" class="bg-emerald-600 rounded-lg px-3 py-2">Cập nhật store & review</button><button id="intelReload" class="bg-slate-800 rounded-lg px-3 py-2">Tải lại kết quả</button></div>
+      </div>
+      <p id="intelMonitorStatus" class="text-xs text-slate-400">Mỗi ngày sau tác vụ crawl, hệ thống cập nhật các mục tiêu đang bật. Lần đầu chỉ lập mốc nền; thay đổi được ghi từ lần sau.</p>
+      <div id="intelTargets" class="space-y-3 text-xs"></div>
+    </div>
+    <div class="glass-card p-4 rounded-xl space-y-3">
+      <div class="flex justify-between items-center gap-2"><h3 class="font-bold text-sm">Thay đổi của đối thủ trong 7 ngày</h3><label class="text-xs"><input id="intelUnread" type="checkbox"> Chưa đọc</label></div>
+      <p class="text-xs text-slate-400">Cảnh báo hiển thị trong dashboard. “Ngoài Top N” chỉ xác định khi có bảng đầy đủ và mới; nguồn lỗi/thiếu được ghi riêng.</p>
+      <div id="intelChanges" class="space-y-2 text-xs"></div>
+    </div>
+  </section>
+
+  <section data-intel-panel="android" class="hidden space-y-4">
+    <div class="glass-card p-4 rounded-xl space-y-3 text-xs">
+      <h3 class="font-bold text-sm">Nhập BXH Android từ nguồn của bạn</h3>
+      <p class="text-slate-400">Dùng CSV xuất từ nguồn BXH mà bạn có quyền sử dụng. Nguồn do bạn xác nhận, ứng dụng chưa kiểm chứng độc lập. File nhập không ghi đè lịch sử tìm kiếm. Chưa kết nối API thương mại.</p>
+      <a href="/api/intelligence/android/template" class="text-indigo-300 underline">Tải CSV mẫu</a>
+      <form id="intelImportForm" class="space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label>File CSV UTF-8 (tối đa 2 MB)<input name="file" type="file" accept=".csv,text/csv" required class="block mt-1 w-full"></label>
+          <label>Tên nguồn<input name="source_name" maxlength="120" required placeholder="Tên nhà cung cấp / báo cáo" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"></label>
+          <label>URL nguồn BXH<input name="source_url" type="url" required placeholder="https://..." class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"></label>
+          <label>Phạm vi Top N<input name="top_n" type="number" min="1" max="1000" value="50" required class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"></label>
+        </div>
+        <label class="block"><input name="complete" type="checkbox" value="true"> File có đầy đủ rank 1 → N cho mỗi bảng/ngày</label>
+        <label class="block"><input name="verified" type="checkbox" value="true" required> Tôi xác nhận nguồn cung cấp BXH theo quốc gia, không phải thứ tự kết quả tìm kiếm</label>
+        <p class="text-slate-400">Mỗi dòng cần snapshot_date, country, ranking_type, rank, game_id, title. Loại bảng: top_free hoặc top_grossing. Nhập lại cùng bảng/ngày sẽ thay thế riêng bảng nhập trước đó; luôn xem trước để kiểm tra.</p>
+        <div class="flex gap-2"><button class="bg-indigo-600 rounded-lg px-3 py-2">Kiểm tra & Xem trước</button><button id="intelCommitImport" type="button" disabled class="bg-emerald-600 disabled:opacity-40 rounded-lg px-3 py-2">Nhập dữ liệu đã kiểm tra</button></div>
+      </form>
+      <pre id="intelImportPreview" class="whitespace-pre-wrap bg-slate-950 p-3 rounded-lg max-h-80 overflow-auto">Chọn file để xem trước.</pre>
+      <p class="text-amber-300">Doanh thu Android chỉ được ước tính khi có ≥3 điểm hiệu chỉnh riêng cho cửa hàng/quốc gia/loại bảng; chưa có thì hiển thị N/A.</p>
+    </div>
+    <div class="glass-card p-4 rounded-xl space-y-2"><h3 class="font-bold text-sm">Lịch sử nhập</h3><div id="intelImports" class="text-xs space-y-2"></div></div>
+  </section>
+
+  <div id="intelGamePicker" class="hidden glass-card p-4 rounded-xl space-y-3 text-xs">
+    <label>Tìm game đã thu thập hoặc đang theo dõi<input id="intelGameSearch" placeholder="Nhập tên hoặc ID..." class="block w-full sm:w-96 mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"></label>
+    <label>Game<select id="intelGame" class="block w-full sm:w-96 mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"><option value="">Chọn game</option></select></label>
+  </div>
+
+  <section data-intel-panel="reviews" class="hidden space-y-4">
+    <div class="glass-card p-4 rounded-xl space-y-3 text-xs">
+      <h3 class="font-bold text-sm">So sánh review theo ngày hoặc trước/sau cập nhật</h3>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <label>Cửa hàng<select id="intelReviewPlatform" class="block mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg p-2"><option value="mobile_appstore">iOS App Store</option><option value="mobile_googleplay">Android</option><option value="pc_steam">Steam (phiếu khuyên chơi)</option></select></label>
+        <label>Thị trường<select id="intelReviewCountry" class="block mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg p-2">{% for c in supported_countries %}<option value="{{ c.code }}" {% if c.code == 'vn' %}selected{% endif %}>{{ c.flag }} {{ c.name }}</option>{% endfor %}</select></label>
+        <label>Số ngày mỗi kỳ<select id="intelReviewDays" class="block mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg p-2"><option value="7">7 ngày</option><option value="14">14 ngày</option><option value="30">30 ngày</option></select></label>
+        <label>Ngày cập nhật (tùy chọn)<input id="intelReviewEvent" type="date" class="block mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg p-2"></label>
+      </div>
+      <button id="intelLoadReviews" class="bg-indigo-600 rounded-lg px-3 py-2">Phân tích review đã lưu</button>
+      <p class="text-slate-400">Review được thu thập khi cập nhật mục tiêu Watchlist. Chưa có lịch sử thì cần tích lũy thêm; ứng dụng không tạo review cho các ngày thiếu.</p>
+      <div id="intelReviewResults" class="space-y-3"></div>
+    </div>
+  </section>
+
+  <section data-intel-panel="segments" class="hidden space-y-4">
+    <form id="intelSegmentForm" class="glass-card p-4 rounded-xl text-xs space-y-3">
+      <h3 class="font-bold text-sm">Gắn nhãn phân khúc game</h3>
+      <p class="text-slate-400">Nhãn do bạn biên tập theo gameplay và tài liệu nguồn, không tự suy đoán từ tên game. Dùng các nhãn này ở bộ lọc bảng xếp hạng và bản tin.</p>
+      <fieldset><legend class="font-semibold mb-2">Cơ chế</legend><div id="intelMechanics" class="flex flex-wrap gap-3"></div></fieldset>
+      <fieldset><legend class="font-semibold mb-2">Mô hình kinh doanh</legend><div id="intelMonetization" class="flex flex-wrap gap-3"></div></fieldset>
+      <label class="block">Nguồn tham khảo<input name="source_url" type="url" placeholder="https://... (tùy chọn)" class="block w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"></label>
+      <label class="block">Ghi chú<textarea name="notes" maxlength="2000" class="block w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"></textarea></label>
+      <button class="bg-indigo-600 rounded-lg px-3 py-2">Lưu nhãn cho game</button>
+      <p id="intelSegmentStatus" class="text-slate-400"></p>
+    </form>
+  </section>
+
+  <section data-intel-panel="brief" class="hidden space-y-4">
+    <form id="intelPreferences" class="glass-card p-4 rounded-xl text-xs space-y-3">
+      <h3 class="font-bold text-sm">Chủ đề bản tin của bạn</h3>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <label>Thị trường (để trống = tất cả)<select name="countries" multiple size="4" class="block w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2">{% for c in supported_countries %}<option value="{{ c.code }}">{{ c.flag }} {{ c.name }}</option>{% endfor %}</select></label>
+        <label>Cửa hàng<select name="platforms" multiple size="4" class="block w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"><option value="mobile_appstore">iOS</option><option value="mobile_googleplay">Android</option><option value="pc_steam">Steam</option></select></label>
+        <label>Cơ chế<select id="intelPrefMechanics" name="mechanics" multiple size="4" class="block w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"></select></label>
+        <label>Mô hình kinh doanh<select id="intelPrefMonetization" name="monetization" multiple size="4" class="block w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"></select></label>
+      </div>
+      <div class="flex flex-wrap items-center gap-4">
+        <label><input name="watchlist_only" type="checkbox" checked> Chỉ game trong Watchlist đang bật</label>
+        <label>Kỳ tin <select name="days" class="bg-slate-900 rounded-lg p-2"><option value="7">7 ngày</option><option value="14">14 ngày</option><option value="30">30 ngày</option></select></label>
+        <label>Ngưỡng tăng hạng <input name="rank_threshold" type="number" min="1" max="100" value="10" class="w-16 bg-slate-900 rounded-lg p-2"></label>
+        <button class="bg-indigo-600 rounded-lg px-3 py-2">Lưu bộ lọc & Tạo bản tin</button>
+        <button id="intelDownloadBrief" type="button" class="bg-slate-800 rounded-lg px-3 py-2">Tải Markdown</button>
+      </div>
+    </form>
+    <div class="glass-card p-4 rounded-xl space-y-3"><h3 class="font-bold text-sm">Bản tin nghiên cứu</h3><div id="intelBriefCards" class="space-y-3 text-xs"></div><pre id="intelBrief" class="text-xs text-slate-300 whitespace-pre-wrap leading-relaxed"></pre></div>
+  </section>
+</div>

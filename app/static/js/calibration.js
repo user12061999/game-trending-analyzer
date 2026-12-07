@@ -15,8 +15,10 @@ function errBadge(pct) {
 }
 
 function toggleCalibPcFields() {
-  const isPc = document.getElementById('calibPlatform')?.value === 'pc';
+  const isPc = document.getElementById('calibPlatform')?.value === 'pc_steam';
   document.getElementById('calibPcFields')?.classList.toggle('hidden', !isPc);
+  const form = document.getElementById('calibForm');
+  if (form) { form.elements.ranking_type.value = isPc ? 'most_played' : 'top_grossing'; form.elements.country.value = isPc ? 'global' : 'us'; }
 }
 
 async function loadCalibration() {
@@ -29,18 +31,26 @@ async function loadCalibration() {
 }
 
 function renderCalibration(data) {
+  const headers = document.getElementById('calibTable').closest('table').querySelectorAll('thead th');
+  headers[2].textContent = 'Rank TB kỳ';
+  headers[3].textContent = 'Thật / kỳ';
+  headers[4].textContent = 'Mô hình / kỳ';
   if (data.bounds) document.getElementById('calibBounds').textContent = `${data.bounds[0]}–${data.bounds[1]}`;
   const chips = (data.factors || []).map(f =>
-    `<span class="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700"><b>${escHtml(f.platform)}:${escHtml(f.country)}</b> ×${f.factor} <span class="text-slate-500">(${f.points} điểm)</span></span>`);
+    `<span class="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700"><b>${escHtml(f.platform)}:${escHtml(f.country)}:${escHtml(f.ranking_type)}</b> ×${f.factor} <span class="text-slate-500">(${f.points} điểm)</span></span>`);
   for (const [p, v] of Object.entries(data.platform_factors || {})) {
     chips.push(`<span class="px-2 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200"><b>${escHtml(p)}: các QG khác</b> ×${v}</span>`);
   }
   document.getElementById('calibFactors').innerHTML = chips.join('') ||
     '<span class="text-slate-500">Chưa có điểm dữ liệu — mô hình đang dùng hệ số mặc định ×1.0.</span>';
 
+  const validation = data.validation || {};
+  document.getElementById('calibValidation').textContent = validation.mape_pct == null
+    ? 'Chưa có tập kiểm định riêng. Sai số trên điểm hiệu chỉnh chưa chứng minh độ chính xác dự báo.'
+    : `MAPE trên ${validation.points} điểm kiểm định riêng: ${validation.mape_pct}%.`;
   document.getElementById('calibTable').innerHTML = (data.points || []).map(p => `
     <tr>
-      <td class="py-1.5 px-2 text-slate-200">${escHtml(p.game_title)}<div class="text-[10px] text-slate-500">${escHtml(p.source || '')}</div></td>
+      <td class="py-1.5 px-2 text-slate-200">${escHtml(p.game_title)}<div class="text-[10px] text-slate-500">${escHtml(p.source || '')}<br>${escHtml(p.period_start || 'Kỳ cũ')} → ${escHtml(p.period_end || 'chưa ghi')} · ${p.is_validation ? 'Kiểm định' : 'Hiệu chỉnh'}</div></td>
       <td class="px-2 text-slate-300">${escHtml(p.platform)} / ${escHtml(p.country)} · ${escHtml(p.ranking_type || '')}</td>
       <td class="px-2 text-right text-slate-300">#${p.rank}</td>
       <td class="px-2 text-right font-bold text-white">${fmtUsd(p.actual_monthly_revenue)}</td>

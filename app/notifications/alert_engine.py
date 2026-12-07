@@ -161,7 +161,7 @@ class AlertEngine:
                 SELECT game_id, title, developer, platform, country, ranking_type, rank,
                        rank_change_day, icon_url, genre, store_url
                 FROM snapshots
-                WHERE snapshot_date = ? AND rank_change_day >= ?
+                WHERE snapshot_date = ? AND rank_change_day >= ? AND rank_source IN ('official_chart','external_chart')
                 ORDER BY rank_change_day DESC
             """, (target_date, threshold)).fetchall()]
         finally:

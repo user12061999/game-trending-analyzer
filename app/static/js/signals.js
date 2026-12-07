@@ -61,7 +61,7 @@ function renderDataHealth(h) {
   const statusTxt = { ok: 'OK', stale: 'Cũ', failing: 'Lỗi' };
   document.getElementById('dataHealthTable').innerHTML = (h.sources || []).map(s => `
     <tr>
-      <td class="py-1.5 px-2 text-slate-200">${escHtml(s.platform)}</td>
+      <td class="py-1.5 px-2 text-slate-200">${escHtml(s.platform)}<div class="text-[10px] text-slate-400">${s.rank_source === 'official_chart' ? 'BXH chính thức' : 'Khám phá / mẫu tham khảo'}</div></td>
       <td class="px-2 text-slate-300">${escHtml(s.country)}</td>
       <td class="px-2 text-slate-300">${escHtml(s.ranking_type)}</td>
       <td class="px-2 font-bold ${statusCls[s.status] || ''}" title="${escHtml(s.last_error || '')}">${statusTxt[s.status] || s.status}</td>

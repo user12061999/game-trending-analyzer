@@ -368,7 +368,7 @@ async function loadWatchlist() {
       return `
         <tr class="hover:bg-slate-900/60 transition-colors">
           <td class="py-3 px-4">
-            <div class="flex items-center gap-3 cursor-pointer group" onclick="openGameModal('${g.game_id}')">
+            <div class="flex items-center gap-3 cursor-pointer group" onclick="${gameModalAction(g)}">
               <img src="${g.icon_url}" class="w-10 h-10 rounded-xl object-cover bg-slate-800 group-hover:scale-105 transition-transform" onerror="this.src='https://placehold.co/40x40/1e293b/white?text=Game'">
               <div>
                 <span class="font-semibold text-white group-hover:text-indigo-400 transition-colors">${g.title}</span>
@@ -431,7 +431,7 @@ async function toggleModalWatchlist() {
       const res = await fetch('/api/watchlist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ game_id: currentActiveModalGameId, is_rival: 0, notes: 'Theo dõi từ Modal' })
+        body: JSON.stringify({ game_id: currentActiveModalGameId, ...Object.fromEntries(chartParams(currentActiveModalGame)), is_rival: 0, notes: 'Theo dõi từ Modal' })
       });
       const data = await res.json();
       showToast(data.message);

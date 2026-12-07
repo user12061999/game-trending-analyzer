@@ -348,19 +348,19 @@ async function loadBlueOceanRadar() {
               <div class="p-2 rounded-lg bg-slate-950 border border-slate-800">
                 <div class="flex items-center justify-between text-[10px] text-slate-400">
                   <span>Độ Khốc Liệt Cạnh Tranh:</span>
-                  <strong class="${n.competition_index > 70 ? 'text-rose-400' : 'text-emerald-400'}">${n.competition_index}/100</strong>
+                  <strong class="text-slate-400">${n.competition_index == null ? 'N/A' : n.competition_index + '/100'}</strong>
                 </div>
                 <div class="w-full bg-slate-800 h-1.5 rounded-full mt-1 overflow-hidden">
-                  <div class="${n.competition_index > 70 ? 'bg-rose-500' : 'bg-emerald-500'} h-full rounded-full" style="width: ${n.competition_index}%"></div>
+                  <div class="bg-slate-500 h-full rounded-full" style="width: ${n.competition_index ?? 0}%"></div>
                 </div>
               </div>
               <div class="p-2 rounded-lg bg-slate-950 border border-slate-800">
                 <div class="flex items-center justify-between text-[10px] text-slate-400">
                   <span>Tiềm Năng Doanh Thu:</span>
-                  <strong class="text-amber-400">${n.revenue_potential}/100</strong>
+                  <strong class="text-slate-400">${n.revenue_potential == null ? 'N/A' : n.revenue_potential + '/100'}</strong>
                 </div>
                 <div class="w-full bg-slate-800 h-1.5 rounded-full mt-1 overflow-hidden">
-                  <div class="bg-gradient-to-r from-amber-500 to-emerald-500 h-full rounded-full" style="width: ${n.revenue_potential}%"></div>
+                  <div class="bg-slate-500 h-full rounded-full" style="width: ${n.revenue_potential ?? 0}%"></div>
                 </div>
               </div>
             </div>

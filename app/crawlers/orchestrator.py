@@ -9,6 +9,7 @@ from app.crawlers.app_store_crawler import AppStoreCrawler
 from app.crawlers.google_play_crawler import GooglePlayCrawler
 from app.crawlers.mobile_radar_crawler import MobileRadarCrawler
 from app.config import SUPPORTED_COUNTRIES
+from app.data_quality import SEARCH_TYPES
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +23,7 @@ class CrawlerOrchestrator:
         self.google_play_crawler = GooglePlayCrawler()
         self.mobile_radar_crawler = MobileRadarCrawler()
 
-    def calculate_deltas(self, records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def calculate_deltas(self, records: List[Dict[str, Any]], connection=None) -> List[Dict[str, Any]]:
         """
         Calculates DoD (Day-over-Day) and WoW (Week-over-Week) rank changes.
         Positive value (+X): climbed X ranks.
@@ -39,7 +40,7 @@ class CrawlerOrchestrator:
             key = (rec["platform"], rec["country"], rec["ranking_type"], rec.get("snapshot_date") or date.today().isoformat())
             charts.setdefault(key, []).append(rec)
 
-        conn = get_db_connection()
+        conn = connection or get_db_connection()
         try:
             cursor = conn.cursor()
             for (platform, country, ranking_type, snap_date), chart_recs in charts.items():
@@ -88,7 +89,8 @@ class CrawlerOrchestrator:
                         rec["is_new_entry"] = 0 if gid in seen_before else 1
                     rec["rank_change_week"] = week_ranks[gid] - cur if gid in week_ranks else 0
         finally:
-            conn.close()
+            if connection is None:
+                conn.close()
         return records
 
     def _save_batch(self, records: List[Dict[str, Any]], platform: str, country: str, ranking_type: str) -> int:
@@ -96,10 +98,14 @@ class CrawlerOrchestrator:
         (crawlers swallow their own errors) so they surface in the data-health view."""
         if not records:
             log_crawl(platform, country, ranking_type, 0, "failed", "Crawler returned 0 records")
+            from app.services.chart_sources import record_chart_run
+            record_chart_run([], platform, country, ranking_type, 30 if platform == 'mobile_googleplay' else 50, status="failed")
             return 0
         processed = self.calculate_deltas(records)
         save_snapshot_batch(processed)
         log_crawl(platform, country, ranking_type, len(processed), "success")
+        from app.services.chart_sources import record_chart_run
+        record_chart_run(processed, platform, country, ranking_type, 30 if platform == 'mobile_googleplay' else 50)
         return len(processed)
 
     def crawl_steam(self) -> int:
@@ -107,7 +113,7 @@ class CrawlerOrchestrator:
         total = 0
         try:
             total += self._save_batch(self.steam_crawler.fetch_most_played(limit=50), "pc_steam", "global", "most_played")
-            total += self._save_batch(self.steam_crawler.fetch_top_sellers(limit=50), "pc_steam", "global", "top_sellers")
+            total += self._save_batch(self.steam_crawler.fetch_top_sellers(limit=50), "pc_steam", "global", "activity")
         except Exception as e:
             logger.error(f"Error in Steam crawl: {e}")
             log_crawl("pc_steam", "global", "all", 0, "failed", str(e))
@@ -131,13 +137,15 @@ class CrawlerOrchestrator:
                     log_crawl("mobile_appstore", country, r_type, 0, "failed", str(e))
 
             # 2. Google Play
+            if country.lower() == "global":
+                continue
             for r_type in ["top_free", "top_grossing"]:
                 try:
                     records = self.google_play_crawler.fetch_rankings(country=country, ranking_type=r_type, limit=30)
-                    total += self._save_batch(records, "mobile_googleplay", country, r_type)
+                    total += self._save_batch(records, "mobile_googleplay", country, SEARCH_TYPES[r_type])
                 except Exception as e:
                     logger.error(f"Error crawling Google Play for {country} {r_type}: {e}")
-                    log_crawl("mobile_googleplay", country, r_type, 0, "failed", str(e))
+                    log_crawl("mobile_googleplay", country, SEARCH_TYPES[r_type], 0, "failed", str(e))
 
         return total
 

@@ -46,12 +46,14 @@ class CrawlService:
         started = datetime.now()
         try:
             if skip_if_done_today and self.has_snapshot_for(date.today()):
+                self._monitor_if_needed()
                 logger.info("Crawl (%s) skipped: today's snapshot already exists", reason)
                 self.last_run = {"reason": reason, "started_at": started.isoformat(timespec="seconds"),
                                  "skipped": "already crawled today"}
                 return None
             logger.info("Starting crawl (%s)", reason)
             result = self.orchestrator.run_full_crawl(countries=countries or DEFAULT_CRAWL_COUNTRIES)
+            self._monitor_if_needed()
             self.last_alerts = self._run_alerts(crawl_ok=result.get("total_items", 0) > 0)
             self.last_run = {
                 "reason": reason,
@@ -86,6 +88,20 @@ class CrawlService:
         except Exception as e:
             logger.warning("Alert dispatch failed: %s", e)
             return {"error": str(e)}
+
+    @staticmethod
+    def _monitor_if_needed():
+        from app.services.watch_monitor import refresh_watchlist
+        conn = get_db_connection()
+        try:
+            has_targets = conn.execute("SELECT 1 FROM watch_targets WHERE active=1 LIMIT 1").fetchone()
+            already_done = conn.execute("SELECT 1 FROM monitor_runs WHERE status='completed' AND substr(started_at,1,10)=? LIMIT 1", (date.today().isoformat(),)).fetchone()
+        finally:
+            conn.close()
+        if has_targets and not already_done:
+            return refresh_watchlist()
+        from app.analytics.personal_brief import save_daily_brief
+        return save_daily_brief()
 
     def send_daily_digest_if_needed(self) -> Optional[dict]:
         """08:00 safety net: sends today's digest only if no crawl has sent it yet."""

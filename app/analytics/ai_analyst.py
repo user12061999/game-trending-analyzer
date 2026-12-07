@@ -2,6 +2,7 @@
 
 import json
 import logging
+from urllib.parse import urlparse
 from typing import Dict, Any, Optional
 from app.notifications.notifier import AlertNotifier
 from app.analytics import gemini_client
@@ -39,7 +40,8 @@ class AIAnalyst:
                         "source": "gemini",
                         "model": gemini_client.model_label(),
                         "status": "success",
-                        "analysis": gemini_result
+                        "analysis": gemini_result,
+                        **self._evidence_notes(game_data, gemini_result)
                     }
             except Exception as e:
                 logger.warning(f"Gemini API call failed, falling back to heuristic analyst: {e}")
@@ -50,8 +52,23 @@ class AIAnalyst:
             "source": "expert-heuristic-engine",
             "status": "success",
             "note": "Phân tích tự động bằng Hệ tri thức Game Market Radar (Nhập Gemini API Key trong Cài đặt để kích hoạt phân tích LLM sâu hơn).",
-            "analysis": heuristic_result
+            "analysis": heuristic_result,
+            **self._evidence_notes(game_data, heuristic_result)
         }
+
+    @staticmethod
+    def _evidence_notes(game_data, analysis):
+        url = game_data.get("source_url") or game_data.get("store_url") or ""
+        if urlparse(url).scheme not in ("https", "http"):
+            url = ""
+        evidence = [{"id": "snapshot", "classification": "observation",
+                     "text": f"{game_data.get('title', '')} · {game_data.get('platform', '')}/{game_data.get('country', '')}/{game_data.get('ranking_type', '')} · vị trí {game_data.get('rank', 'N/A')} · ngày {game_data.get('snapshot_date', 'N/A')} · nguồn {game_data.get('rank_source', 'unknown')}",
+                     "source_url": url}]
+        return {"evidence": evidence, "claims": [
+            {"section": key, "text": value, "classification": "hypothesis", "context_evidence_ids": ["snapshot"],
+             "note": "Snapshot xác minh bối cảnh dữ liệu; chưa chứng minh gameplay, chân dung người chơi hay nguyên nhân thành công."}
+            for key, value in analysis.items()],
+            "evidence_note": "Các nhận định thiết kế là giả thuyết. Kiểm chứng bằng gameplay, tài liệu nhà phát hành và nghiên cứu người chơi trước khi quyết định."}
 
     def _call_gemini_api(self, game_data: Dict[str, Any], api_key: str) -> Optional[Dict[str, Any]]:
         """Calls Google Gemini API for custom deep game analysis."""
@@ -71,12 +88,13 @@ Hãy bóc tách và phân tích chuyên sâu tựa game sau:
 - Nhà phát triển: {developer}
 - Thể loại: {genre}
 - Nền tảng: {platform}
-- Thứ hạng hiện tại: #{rank}
+- Vị trí ghi nhận: #{rank} · Nguồn: {game_data.get('rank_source', 'unknown')} · {game_data.get('country', '')}/{game_data.get('ranking_type', '')}
 - Giá bán / Mô hình: {price}
 - Doanh thu tháng ước tính: {est_rev}
 - Lượt tải / Người chơi: {downloads}
 
 Hãy trả về kết quả dưới định dạng JSON với các trường sau (viết bằng Tiếng Việt súc tích, chuyên nghiệp):
+Chỉ có dữ liệu bối cảnh nêu trên. Mọi nhận định gameplay, kiếm tiền, người chơi và nguyên nhân tăng trưởng phải được diễn đạt là giả thuyết cần kiểm chứng. Không tự tạo nguồn, số liệu hoặc khẳng định đã khảo sát gameplay.
 {{
   "core_loop": "Mô tả vòng lặp trải nghiệm cốt lõi (Core Gameplay Loop: Hành động -> Phần thưởng -> Nâng cấp -> Thử thách mới) và cơ chế Retention giữ chân người chơi.",
   "monetization": "Bóc tách chi tiết mô hình kinh doanh & cơ chế kiếm tiền (Gacha, Battle Pass, IAP gói nạp giới hạn giờ, Rewarded Ads, Cosmetic skins, hoặc Pity system).",

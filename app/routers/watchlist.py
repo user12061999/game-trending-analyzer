@@ -41,7 +41,7 @@ async def add_watchlist_api(request: Request):
     if not game_id:
         return {"error": "Thiếu game_id"}
 
-    details = analyzer.get_game_details(game_id)
+    details = analyzer.get_game_details(game_id, platform=payload.get("platform"), country=payload.get("country"), ranking_type=payload.get("ranking_type"))
     if not details or not details.get("game"):
         return {"error": "Không tìm thấy tựa game này"}
 
@@ -58,6 +58,12 @@ async def add_watchlist_api(request: Request):
         notes=notes,
         is_rival=is_rival
     )
+    from app.services.watch_targets import upsert_target
+    try:
+        upsert_target({"game_id": game_id, "title": g["title"], "platform": g["platform"], "country": g["country"],
+                       "ranking_type": g["ranking_type"].removeprefix("external_") if g["ranking_type"] in ("top_free", "external_top_free") else ("most_played" if g["platform"] == "pc_steam" else "top_grossing")})
+    except ValueError:
+        pass  # Preserve support for legacy non-store IDs, which cannot be fetched directly.
     return {"status": "success", "message": f"Đã thêm {g.get('title')} vào danh sách theo dõi", "is_in_watchlist": True}
 
 # --- Mobile Upcoming & Pre-registration Radar Endpoints ---
@@ -83,6 +89,12 @@ async def refresh_radar_data():
 @router.delete("/api/watchlist/{game_id}")
 async def remove_watchlist_api(game_id: str):
     remove_from_watchlist(game_id)
+    conn = get_db_connection()
+    try:
+        conn.execute("UPDATE watch_targets SET active=0 WHERE game_id=?", (game_id,))
+        conn.commit()
+    finally:
+        conn.close()
     return {"status": "success", "message": "Đã xóa khỏi danh sách theo dõi", "is_in_watchlist": False}
 
 @router.get("/api/watchlist/check/{game_id}")
