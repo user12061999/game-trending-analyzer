@@ -82,6 +82,9 @@ Sao chép `.env.example` thành `.env` rồi điền giá trị. File `.env` và
 |---|---|---|
 | `GEMINI_API_KEY` | Key Google Gemini cho các tính năng AI (để trống → dùng hệ tri thức nội bộ, có ghi rõ "không dùng LLM") | trống |
 | `GEMINI_MODEL` | Tên model Gemini dùng cho mọi lời gọi AI | `gemini-3.5-flash-lite` |
+| `DEEPSEEK_API_KEY` | Key DeepSeek cho chức năng phân tích theo chủ đề (tùy chọn) | trống |
+| `DEEPSEEK_MODEL` | Model DeepSeek | `deepseek-chat` |
+| `DEEPSEEK_BASE_URL` | Endpoint tương thích OpenAI của DeepSeek | `https://api.deepseek.com` |
 | `STEAM_API_KEY` | Steam Web API key (tùy chọn) | trống |
 | `HOST` / `PORT` | Địa chỉ web server | `127.0.0.1` / `8888` |
 | `DAILY_CRAWL_HOUR` / `DAILY_CRAWL_MINUTE` | Giờ crawl hằng ngày (giờ máy) | `6` / `0` |
@@ -128,6 +131,7 @@ Mọi cảnh báo đã gửi được lưu trong bảng `alert_log` và hiển t
 - **KPI:** đếm game duy nhất theo ID cửa hàng, tách số vị trí BXH chính thức và số bản ghi khám phá. Tỷ trọng thể loại chỉ mô tả mẫu game đang theo dõi, không đại diện thị phần toàn ngành.
 - **Lịch sử:** lọc theo game + cửa hàng + quốc gia + loại bảng, lấy các ngày gần nhất. Một snapshot chỉ tạo một điểm; ngày thiếu giữ `null`.
 - **AI:** kết quả phân tích tách bằng chứng snapshot có nguồn khỏi các giả thuyết gameplay, kiếm tiền và người chơi. Các giả thuyết cần kiểm chứng bằng nghiên cứu riêng.
+- **DeepSeek:** là chức năng gọi theo yêu cầu riêng; không tự chạy khi crawl, mở modal, tải review hay tạo báo cáo. Người dùng phải chọn một chủ đề rồi bấm phân tích. Kết quả được cache theo game, ngữ cảnh, chủ đề và model; nút "Gọi lại API" mới bỏ qua cache.
 - **Giả lập:** dữ liệu tạo bởi nút "Simulate" trong MMP Stream được gắn nhãn **DEMO** và đếm riêng.
 - **Steam offline:** khi không gọi được Steam API, giao diện hiển thị `N/A` kèm cảnh báo thay vì số liệu mẫu.
 - **Mobile "global":** cả hai crawler mobile đều bỏ qua `global`; không dùng dữ liệu US để đại diện toàn cầu. Dữ liệu Google Play cũ ghi `global` được giữ nguyên để đối chiếu, với `source_country=us`.
@@ -197,6 +201,8 @@ d:\game-trending-analyzer\
 - `GET /api/calibration` · `POST /api/calibration` · `DELETE /api/calibration/{id}`: Quản lý điểm doanh thu thật & hệ số hiệu chỉnh.
 - `GET /api/game/{game_id}/revenue-history`: Doanh thu/lượt tải **ước tính** theo ngày, kèm `data_quality`.
 - `GET /api/game/{game_id}` và `/history`: nhận `platform`, `country`, `ranking_type`, `days`, `target_date` để giữ đúng ngữ cảnh bảng.
+- `GET /api/deepseek/topics` · `GET/POST /api/deepseek/config`: danh sách chủ đề và cấu hình DeepSeek, API chỉ trả key đã che.
+- `POST /api/deepseek/analyze`: phân tích một game theo chủ đề đã chọn; không gọi tự động và trả `cache_hit` để biết có phát sinh request hay không.
 - `GET /api/research/game/{game_id}?days=30&platform=mobile_appstore&ranking_type=top_grossing`: các chuỗi quốc gia cùng định nghĩa bảng và mốc sự kiện.
 - `POST /api/research/game/{game_id}/events`: thêm mốc với `event_date`, `event_type`, `title`, `source_url` HTTP(S), `notes` tùy chọn.
 - `DELETE /api/research/events/{event_id}`: xóa riêng một mốc sự kiện.

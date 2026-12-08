@@ -3907,7 +3907,7 @@
             Cài Đặt Hệ Thống, Bot Tự Động & Trợ Lý AI
           </h2>
           <p class="text-xs text-slate-400 mt-1">
-            Quản lý kết nối <b>Discord Webhook</b>, <b>Telegram Bot</b> và cấu hình <b>Google Gemini API</b> để mở khóa siêu năng lực phân tích game.
+            Quản lý kết nối <b>Discord Webhook</b>, <b>Telegram Bot</b>, <b>Google Gemini</b> và công cụ <b>DeepSeek phân tích theo yêu cầu</b>.
           </p>
         </div>
 
@@ -3929,6 +3929,26 @@
             </div>
             <button onclick="saveGeminiKey()" class="w-full py-1.5 px-3 rounded-lg bg-purple-600/30 hover:bg-purple-600/50 text-purple-300 border border-purple-500/40 text-xs font-semibold transition-colors">
               Lưu Gemini API Key
+            </button>
+          </div>
+
+          <!-- DeepSeek manual analysis config -->
+          <div class="p-5 rounded-xl bg-slate-900/60 border border-cyan-500/30 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2 text-cyan-400 font-bold text-sm">
+                <i data-lucide="brain-circuit" class="w-4 h-4"></i> DeepSeek Research AI
+              </div>
+              <span id="deepseekKeyBadge" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-medium">Chưa cấu hình</span>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              Chỉ gọi API khi bạn chọn chủ đề và bấm nút phân tích. Không tự chạy khi crawl, mở game hoặc tạo báo cáo. Kết quả được cache để tránh gọi lại.
+            </p>
+            <label class="text-xs text-slate-300 block">DeepSeek API Key:</label>
+            <input type="password" id="deepseekApiKeyInput" placeholder="sk-..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500 font-mono">
+            <label class="text-xs text-slate-300 block">Model:</label>
+            <input type="text" id="deepseekModelInput" value="deepseek-chat" maxlength="120" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500 font-mono">
+            <button onclick="saveDeepSeekConfig()" class="w-full py-1.5 px-3 rounded-lg bg-cyan-600/30 hover:bg-cyan-600/50 text-cyan-300 border border-cyan-500/40 text-xs font-semibold transition-colors">
+              Lưu DeepSeek cấu hình
             </button>
           </div>
 
@@ -4153,6 +4173,7 @@
             <label>Từ ngày <input name="period_start" type="date" required class="w-full mt-1 bg-slate-900 rounded p-2"></label>
             <label>Đến ngày <input name="period_end" type="date" required class="w-full mt-1 bg-slate-900 rounded p-2"></label>
           </div>
+
           <label class="flex gap-2"><input name="is_validation" type="checkbox" value="1"> Dành riêng để kiểm định, không dùng tính hệ số</label>
           <button type="submit" class="w-full py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold">Lưu & tính lại hệ số</button>
         </form>
@@ -4880,12 +4901,31 @@
         </div>
 
         <!-- AI Analysis Result Card Container -->
-        <div id="modalAiResultCard" class="hidden p-5 rounded-2xl bg-slate-950/90 border border-purple-500/40 space-y-4">
+         <div id="modalAiResultCard" class="hidden p-5 rounded-2xl bg-slate-950/90 border border-purple-500/40 space-y-4">
           <div class="flex items-center justify-between border-b border-purple-500/20 pb-2">
             <div class="flex items-center gap-2">
               <div class="p-1.5 rounded-lg bg-purple-500/20 text-purple-300">
                 <i data-lucide="sparkles" class="w-4 h-4"></i>
-              </div>
+         </div>
+
+        <!-- Explicit DeepSeek topic analysis: never runs automatically -->
+        <div class="p-4 rounded-2xl bg-cyan-950/20 border border-cyan-500/30 space-y-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h4 class="text-sm font-bold text-cyan-300 flex items-center gap-2"><i data-lucide="brain-circuit" class="w-4 h-4"></i> DeepSeek Research theo chủ đề</h4>
+              <p class="text-[10px] text-slate-400 mt-1">Chỉ gửi request khi bạn bấm nút. Kết quả cùng dữ liệu đầu vào sẽ được cache.</p>
+            </div>
+            <span id="deepseekAnalysisStatus" class="text-[10px] text-slate-400"></span>
+          </div>
+          <div class="flex flex-wrap gap-2 items-center">
+            <select id="deepseekTopic" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white"></select>
+            <button id="deepseekAnalyzeButton" onclick="requestDeepSeekAnalysis()" class="px-3 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold flex items-center gap-1.5">
+              <i data-lucide="send" class="w-3.5 h-3.5"></i> Phân tích chủ đề đã chọn
+            </button>
+            <button onclick="requestDeepSeekAnalysis(true)" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">Gọi lại API</button>
+          </div>
+          <div id="deepseekAnalysisResult" class="hidden space-y-3 text-xs"></div>
+        </div>
               <div>
                 <h4 class="text-sm font-bold text-white">Báo Cáo Bóc Tách Trí Tuệ Nhân Tạo (AI Teardown)</h4>
                 <p id="modalAiSourceBadge" class="text-[10px] text-purple-400">Nguồn: --</p>

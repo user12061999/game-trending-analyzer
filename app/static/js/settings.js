@@ -30,8 +30,41 @@ async function loadAlertSettings() {
       badge.innerText = 'Tự động Heuristic';
       badge.className = 'text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-medium';
     }
+
+    const deepseekRes = await fetch('/api/deepseek/config');
+    const deepseek = await deepseekRes.json();
+    const deepseekBadge = document.getElementById('deepseekKeyBadge');
+    if (deepseekBadge) {
+      deepseekBadge.innerText = deepseek.has_key ? `🟢 Đã kết nối · ${deepseek.model}` : 'Chưa cấu hình';
+      deepseekBadge.className = deepseek.has_key
+        ? 'text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold'
+        : 'text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-medium';
+      const modelInput = document.getElementById('deepseekModelInput');
+      if (modelInput && deepseek.model) modelInput.value = deepseek.model;
+      const keyInput = document.getElementById('deepseekApiKeyInput');
+      if (keyInput && deepseek.masked_key) keyInput.placeholder = 'Đã lưu: ' + deepseek.masked_key;
+    }
   } catch (err) {
     console.error("Error loading alert settings:", err);
+  }
+}
+
+async function saveDeepSeekConfig() {
+  const keyInput = document.getElementById('deepseekApiKeyInput');
+  const modelInput = document.getElementById('deepseekModelInput');
+  const payload = { deepseek_model: (modelInput?.value || 'deepseek-chat').trim() };
+  if (keyInput?.value.trim()) payload.deepseek_api_key = keyInput.value.trim();
+  try {
+    const res = await fetch('/api/deepseek/config', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Không thể lưu cấu hình DeepSeek.');
+    if (keyInput) keyInput.value = '';
+    showToast(data.has_key ? 'Đã lưu DeepSeek. Chỉ phân tích khi bạn bấm nút.' : 'Đã lưu model DeepSeek; chưa có API Key.');
+    loadAlertSettings();
+  } catch (err) {
+    showToast(err.message || 'Lỗi khi lưu DeepSeek API Key.');
   }
 }
 

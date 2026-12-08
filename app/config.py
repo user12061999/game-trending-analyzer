@@ -30,6 +30,10 @@ _load_dotenv(BASE_DIR / ".env")
 # Secrets / AI settings (set in .env — see .env.example)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+AI_PROVIDER = os.getenv("AI_PROVIDER", "heuristic").strip().lower()
+DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "").strip()
+DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat").strip()
+DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").strip()
 STEAM_API_KEY = os.getenv("STEAM_API_KEY", "").strip()
 
 # Scheduler settings

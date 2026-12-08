@@ -20,6 +20,7 @@ Nguyên tắc xuyên suốt: **số liệu nào hiển thị trên dashboard cũ
 - [x] AI tách snapshot làm bằng chứng bối cảnh và giả thuyết thiết kế; ẩn chỉ số tham khảo và số tăng trưởng LiveOps chưa có căn cứ.
 - [x] Đưa báo cáo vào nhóm Thị Trường; gom generator/simulator vào Công Cụ Thử Nghiệm & Tham Khảo.
 - [x] Kiểm thử hồi quy và workflow GitHub Actions chạy pytest/cú pháp JavaScript.
+- [x] DeepSeek Research theo chủ đề, chỉ gọi thủ công, có cache theo dữ liệu đầu vào và kiểm soát dữ liệu thiếu.
 
 | Commit | Nội dung |
 |---|---|

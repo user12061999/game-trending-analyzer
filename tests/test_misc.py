@@ -1,4 +1,5 @@
 import httpx
+import json
 
 from app.analytics.mmp_webhook_engine import MMPWebhookEngine
 from app.crawlers import http_utils
@@ -45,3 +46,51 @@ def test_dotenv_loader(tmp_path, monkeypatch):
     import os
     assert os.environ["FOO_TEST_KEY"] == "abc"
     assert os.environ["BAR_TEST_KEY"] == "keep"
+
+
+def test_deepseek_client_sends_one_json_request(monkeypatch):
+    from app.analytics import llm_client
+
+    monkeypatch.setattr(llm_client.config, "DEEPSEEK_API_KEY", "test-secret")
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        assert request.url.path == "/chat/completions"
+        assert request.headers["authorization"] == "Bearer test-secret"
+        body = json.loads(request.content)
+        assert body["model"] == "deepseek-chat"
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"ok": true}'}}]})
+
+    real_client = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs))
+    result = llm_client.generate_deepseek_json("test")
+
+    assert result == {"ok": True}
+    assert len(calls) == 1
+
+
+def test_deepseek_analysis_reuses_cache(temp_db, monkeypatch):
+    from app.analytics import deepseek_analysis
+
+    calls = {"n": 0}
+    monkeypatch.setattr(deepseek_analysis.llm_client, "deepseek_settings", lambda: {
+        "provider": "deepseek", "model": "deepseek-chat", "has_key": True, "masked_key": "Configured"
+    })
+
+    def fake_generate(prompt, model=None):
+        calls["n"] += 1
+        return {"summary": "Observed summary", "findings": ["Evidence"], "actions": ["Check"],
+                "data_gaps": ["More samples"], "confidence": "low"}
+
+    monkeypatch.setattr(deepseek_analysis.llm_client, "generate_deepseek_json", fake_generate)
+    game = {"game_id": "ios_123", "title": "Test Game", "platform": "mobile_appstore",
+            "country": "vn", "ranking_type": "top_grossing", "rank": 3,
+            "rank_source": "official_chart", "snapshot_date": "2026-12-08"}
+
+    first = deepseek_analysis.analyze(game, "market_position")
+    second = deepseek_analysis.analyze(game, "market_position")
+
+    assert first["cache_hit"] is False
+    assert second["cache_hit"] is True
+    assert calls["n"] == 1

@@ -362,6 +362,11 @@ async function openGameModal(gameId, chart = {}) {
     currentActiveModalGameStoreUrl = g.store_url || '';
     currentActiveModalGameDesc = g.description || '';
     currentActiveModalHistory = history;
+    await loadDeepSeekTopics();
+    const deepseekResult = document.getElementById('deepseekAnalysisResult');
+    const deepseekStatus = document.getElementById('deepseekAnalysisStatus');
+    if (deepseekResult) { deepseekResult.classList.add('hidden'); deepseekResult.replaceChildren(); }
+    if (deepseekStatus) deepseekStatus.textContent = '';
     switchModalSubTab('overview');
 
     document.getElementById('modalGameTitle').innerText = g.title;
@@ -429,6 +434,57 @@ function closeGameModal() {
 
 function toggleAiCard() {
   document.getElementById('modalAiResultCard').classList.toggle('hidden');
+}
+
+let deepSeekTopicsLoaded = false;
+
+async function loadDeepSeekTopics() {
+  const select = document.getElementById('deepseekTopic');
+  if (!select || deepSeekTopicsLoaded) return;
+  try {
+    const response = await fetch('/api/deepseek/topics');
+    const data = await response.json();
+    select.replaceChildren(...(data.topics || []).map(topic => new Option(topic.label, topic.id)));
+    deepSeekTopicsLoaded = true;
+  } catch (error) { console.error('Không tải được chủ đề DeepSeek:', error); }
+}
+
+function renderDeepSeekResult(data) {
+  const result = document.getElementById('deepseekAnalysisResult');
+  const analysis = data.analysis || {};
+  const list = value => (Array.isArray(value) ? value : [value]).filter(Boolean)
+    .map(item => `<li class="ml-4 list-disc">${escHtml(item)}</li>`).join('') || '<li class="ml-4 list-disc text-slate-500">Chưa có</li>';
+  result.classList.remove('hidden');
+  if (data.status !== 'success') {
+    result.innerHTML = `<p class="text-amber-300">${escHtml(data.message || 'Không thể phân tích DeepSeek.')}</p>`;
+    return;
+  }
+  result.innerHTML = `<div class="p-3 rounded-xl bg-slate-950 border border-cyan-500/20"><b class="text-cyan-300">Tóm tắt</b><p class="mt-1 text-slate-300 leading-relaxed">${escHtml(analysis.summary || '')}</p></div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3"><div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><b class="text-emerald-300">Phát hiện / giả thuyết</b><ul class="mt-1 text-slate-300 space-y-1">${list(analysis.findings)}</ul></div><div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><b class="text-indigo-300">Hành động đề xuất</b><ul class="mt-1 text-slate-300 space-y-1">${list(analysis.actions)}</ul></div></div>
+    <div class="p-3 rounded-xl bg-slate-950 border border-amber-500/20"><b class="text-amber-300">Dữ liệu còn thiếu</b><ul class="mt-1 text-slate-300 space-y-1">${list(analysis.data_gaps)}</ul><p class="mt-2 text-slate-500">Độ tin cậy: ${escHtml(analysis.confidence || 'Chưa đủ dữ liệu')} · ${escHtml(data.cache_hit ? 'Kết quả cache, không gọi API.' : 'Đã gọi DeepSeek theo yêu cầu.')}</p></div>`;
+}
+
+async function requestDeepSeekAnalysis(forceRefresh = false) {
+  if (!currentActiveModalGameId || !currentActiveModalGame) return;
+  await loadDeepSeekTopics();
+  const topic = document.getElementById('deepseekTopic')?.value;
+  const button = document.getElementById('deepseekAnalyzeButton');
+  const status = document.getElementById('deepseekAnalysisStatus');
+  if (!topic) { showToast('Hãy chọn chủ đề cần phân tích.'); return; }
+  if (button) button.disabled = true;
+  if (status) status.textContent = 'Đang gửi một request DeepSeek...';
+  try {
+    const response = await fetch('/api/deepseek/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ game_id: currentActiveModalGameId, topic, force_refresh: forceRefresh, ...Object.fromEntries(chartParams(currentActiveModalGame)) }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || 'DeepSeek không thể phân tích.');
+    renderDeepSeekResult(data);
+    if (status) status.textContent = data.cache_hit ? 'Đã dùng cache · không tốn thêm request' : 'Đã hoàn tất request';
+  } catch (error) {
+    if (status) status.textContent = error.message;
+    const result = document.getElementById('deepseekAnalysisResult');
+    result.classList.remove('hidden'); result.innerHTML = `<p class="text-rose-400">${escHtml(error.message)}</p>`;
+  } finally { if (button) button.disabled = false; }
 }
 
 // Request AI Deconstruction

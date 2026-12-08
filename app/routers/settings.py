@@ -22,6 +22,7 @@ from app.services.container import (
     notifier,
     ai_analyst,
 )
+from app.analytics import deepseek_analysis, llm_client
 
 router = APIRouter()
 
@@ -90,6 +91,45 @@ async def save_ai_config(request: Request):
     key = payload.get("gemini_api_key", "").strip()
     ai_analyst.save_api_key(key)
     return {"status": "success", "has_gemini_key": bool(key)}
+
+
+@router.get("/api/deepseek/config")
+async def get_deepseek_config():
+    """Returns only safe DeepSeek configuration metadata; never the raw API key."""
+    return llm_client.deepseek_settings()
+
+
+@router.post("/api/deepseek/config")
+async def save_deepseek_config(request: Request):
+    payload = await request.json()
+    key = payload.get("deepseek_api_key")
+    model = payload.get("deepseek_model")
+    if key is not None and not isinstance(key, str):
+        return JSONResponse(status_code=400, content={"status": "error", "message": "API Key không hợp lệ."})
+    llm_client.save_deepseek_config(api_key=key, model=model)
+    return {"status": "success", **llm_client.deepseek_settings()}
+
+
+@router.get("/api/deepseek/topics")
+async def get_deepseek_topics():
+    return {"topics": deepseek_analysis.topic_catalog()}
+
+
+@router.post("/api/deepseek/analyze")
+async def analyze_with_deepseek(request: Request):
+    payload = await request.json()
+    game_id = payload.get("game_id")
+    topic = payload.get("topic")
+    if not game_id or not topic:
+        return JSONResponse(status_code=400, content={"status": "error", "message": "Cần chọn game và chủ đề phân tích."})
+    details = analyzer.get_game_details(game_id, platform=payload.get("platform"), country=payload.get("country"),
+                                        ranking_type=payload.get("ranking_type"), target_date=payload.get("target_date"))
+    if not details or not details.get("game"):
+        return JSONResponse(status_code=404, content={"status": "error", "message": "Không tìm thấy dữ liệu tựa game."})
+    try:
+        return deepseek_analysis.analyze(details["game"], topic, bool(payload.get("force_refresh")))
+    except ValueError as exc:
+        return JSONResponse(status_code=422, content={"status": "error", "message": str(exc)})
 
 
 # --- Revenue model calibration (real revenue figures entered by the user) ---

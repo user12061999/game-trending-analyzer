@@ -73,6 +73,13 @@ def init_intelligence_schema(conn):
             generated_at TEXT NOT NULL, payload_json TEXT NOT NULL,
             UNIQUE(target_date,preferences_hash)
         );
+        CREATE TABLE IF NOT EXISTS deepseek_analysis_cache (
+            cache_key TEXT PRIMARY KEY, game_id TEXT NOT NULL, platform TEXT NOT NULL,
+            country TEXT NOT NULL, ranking_type TEXT NOT NULL, topic TEXT NOT NULL,
+            model TEXT NOT NULL, created_at TEXT NOT NULL, response_json TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_deepseek_cache_game
+            ON deepseek_analysis_cache(game_id, platform, country, topic, created_at);
     """)
     columns = {r[1] for r in conn.execute("PRAGMA table_info(game_events)")}
     for name, declaration in (("event_key", "TEXT"), ("platform", "TEXT"), ("country", "TEXT"),
