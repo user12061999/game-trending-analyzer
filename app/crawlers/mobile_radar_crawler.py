@@ -11,6 +11,7 @@ import urllib.parse
 from datetime import datetime, date, timezone
 from typing import List, Dict, Any, Optional
 from bs4 import BeautifulSoup
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from app.database.db import save_upcoming_games
 
@@ -269,6 +270,60 @@ class MobileRadarCrawler:
     def __init__(self):
         self.curated_games = CURATED_UPCOMING_MOBILE_GAMES
 
+    @staticmethod
+    def _release_date(value: Any) -> Optional[date]:
+        """Parse a radar date without silently treating malformed data as current."""
+        if not value:
+            return None
+        try:
+            text = str(value).strip()
+            if len(text) == 10:
+                return date.fromisoformat(text)
+            return datetime.fromisoformat(text.replace("Z", "+00:00")).date()
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _normalized_url(value: Any) -> str:
+        """Return a stable URL identity while ignoring tracking query parameters."""
+        if not value:
+            return ""
+        try:
+            parsed = urlsplit(str(value).strip())
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                return ""
+            query = urlencode(sorted(
+                (key, val) for key, val in parse_qsl(parsed.query, keep_blank_values=True)
+                if key.lower() not in {"fbclid", "gclid", "ref"} and not key.lower().startswith("utm_")
+            ))
+            return urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path.rstrip("/"), query, ""))
+        except ValueError:
+            return ""
+
+    @classmethod
+    def _identity_keys(cls, game: Dict[str, Any]) -> set[tuple[str, ...]]:
+        """Build title and store identities used to deduplicate regional discoveries."""
+        title = " ".join(str(game.get("title") or "").casefold().split())
+        keys: set[tuple[str, ...]] = set()
+        if title:
+            # A single title can be returned for multiple regional/platform queries.
+            # Keep one radar card and let the first source retain its provenance.
+            keys.add(("title", title))
+        store_url = cls._normalized_url(game.get("store_url"))
+        if store_url:
+            keys.add(("url", store_url))
+        return keys
+
+    @classmethod
+    def _append_unique(cls, games: List[Dict[str, Any]], candidate: Dict[str, Any], seen: set[tuple[str, ...]]) -> bool:
+        """Append a candidate only when neither its title nor source URL was seen."""
+        keys = cls._identity_keys(candidate)
+        if not keys or keys & seen:
+            return False
+        games.append(candidate)
+        seen.update(keys)
+        return True
+
     def crawl_app_store_preorders(self, countries: List[str] = None) -> List[Dict[str, Any]]:
         """Scrapes Apple App Store search for active pre-order games with future release dates."""
         if countries is None:
@@ -332,32 +387,52 @@ class MobileRadarCrawler:
     def run_radar_update(self) -> Dict[str, Any]:
         """Collects curated radar titles + live App Store pre-orders and saves them into database."""
         all_games = []
+        seen_keys: set[tuple[str, ...]] = set()
 
         # 1. Update countdowns for curated titles
         today = date.today()
         skipped_past = 0
+        skipped_invalid = 0
+        skipped_duplicates = 0
         for g in self.curated_games:
             item = dict(g)
             item["data_source"] = "curated"
+            exp_date = self._release_date(item.get("expected_release_date"))
+            if item.get("expected_release_date") and exp_date is None:
+                skipped_invalid += 1
+                logger.warning("Skipping radar entry with invalid release date: %s", item.get("title", "(untitled)"))
+                continue
             try:
-                exp_date = datetime.strptime(item["expected_release_date"], "%Y-%m-%d").date()
-                days_left = (exp_date - today).days
-                if days_left < 0:
-                    skipped_past += 1
-                    continue
-                item["countdown_days"] = days_left
-            except Exception:
-                pass
-            all_games.append(item)
+                if exp_date is not None:
+                    days_left = (exp_date - today).days
+                    if days_left < 0:
+                        skipped_past += 1
+                        continue
+                    item["countdown_days"] = days_left
+            except (TypeError, ValueError):
+                skipped_invalid += 1
+                continue
+            if not item.get("title"):
+                skipped_invalid += 1
+                continue
+            if not self._append_unique(all_games, item, seen_keys):
+                skipped_duplicates += 1
+            continue
 
         # 2. Append live discovered App Store pre-orders
+        live_skipped_invalid = 0
+        live_skipped_duplicates = 0
         try:
             live_preorders = self.crawl_app_store_preorders(countries=["us", "vn"])
-            existing_titles = {g["title"].lower() for g in all_games}
             for live_g in live_preorders:
-                if live_g["title"].lower() not in existing_titles:
-                    all_games.append(live_g)
-                    existing_titles.add(live_g["title"].lower())
+                exp_date = self._release_date(live_g.get("expected_release_date"))
+                if not live_g.get("title") or exp_date is None or exp_date < today:
+                    live_skipped_invalid += 1
+                    continue
+                live_g = dict(live_g)
+                live_g["countdown_days"] = max(0, (exp_date - today).days)
+                if not self._append_unique(all_games, live_g, seen_keys):
+                    live_skipped_duplicates += 1
         except Exception as e:
             logger.warning(f"Error fetching live pre-orders: {e}")
 
@@ -373,5 +448,9 @@ class MobileRadarCrawler:
             "curated_count": sum(1 for g in all_games if g.get("data_source") == "curated"),
             "live_count": sum(1 for g in all_games if g.get("data_source") == "app_store_live"),
             "curated_skipped_released": skipped_past,
+            "curated_skipped_invalid": skipped_invalid,
+            "curated_skipped_duplicates": skipped_duplicates,
+            "live_skipped_invalid": live_skipped_invalid,
+            "live_skipped_duplicates": live_skipped_duplicates,
             "status": "success"
         }

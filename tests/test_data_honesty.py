@@ -69,6 +69,32 @@ def test_radar_marks_sources_and_skips_past_curated(temp_db, monkeypatch):
     assert db.get_radar_threat_stats()["curated_count"] == 1
 
 
+def test_radar_rejects_invalid_dates_and_deduplicates_regional_live_results(temp_db, monkeypatch):
+    future = (date.today() + timedelta(days=10)).isoformat()
+    crawler = radar_mod.MobileRadarCrawler()
+    crawler.curated_games = [
+        {"title": "Same Game", "platform": "iOS / Android", "expected_release_date": future},
+        {"title": "Broken Date", "platform": "iOS", "expected_release_date": "not-a-date"},
+    ]
+    monkeypatch.setattr(crawler, "crawl_app_store_preorders", lambda countries=None: [
+        {"title": "Same Game", "platform": "iOS", "expected_release_date": future,
+         "store_url": "https://apps.apple.com/app/same?id=1&utm_source=vn", "data_source": "app_store_live"},
+        {"title": "Fresh Game", "platform": "iOS", "expected_release_date": future,
+         "store_url": "https://apps.apple.com/app/fresh?id=2", "data_source": "app_store_live"},
+        {"title": "Fresh Game (VN)", "platform": "iOS", "expected_release_date": future,
+         "store_url": "https://apps.apple.com/app/fresh?id=2&utm_campaign=vn", "data_source": "app_store_live"},
+    ])
+
+    result = crawler.run_radar_update()
+
+    games = db.get_upcoming_mobile_games()
+    assert [game["title"] for game in games] == ["Same Game", "Fresh Game"]
+    assert result["curated_skipped_invalid"] == 1
+    assert result["live_skipped_duplicates"] == 2
+    assert result["total_games"] == 2
+    assert all(game["countdown_days"] == 10 for game in games)
+
+
 def test_released_games_hidden_from_radar(temp_db):
     past = (date.today() - timedelta(days=1)).isoformat()
     db.save_upcoming_games([{"title": "Already Out", "expected_release_date": past, "data_source": "app_store_live"}])

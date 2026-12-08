@@ -1,6 +1,6 @@
 # 🗺️ Lộ Trình Phát Triển
 
-Cập nhật: 2026-12-07
+Cập nhật: 2026-12-08
 
 Nguyên tắc xuyên suốt: **số liệu nào hiển thị trên dashboard cũng phải cho biết nó là dữ liệu crawl thật, ước tính từ mô hình, mô phỏng giả định hay nội dung sinh tự động.**
 
@@ -40,7 +40,7 @@ Nguyên tắc xuyên suốt: **số liệu nào hiển thị trên dashboard cũ
 - [ ] **Cấu hình kênh cảnh báo** *(người dùng)* — điền Discord Webhook hoặc Telegram Bot trong *Cài Đặt → Cấu Hình Cảnh Báo*, bấm "Gửi Thử Nghiệm". Hiện chưa có kênh nào nên chưa có cảnh báo nào được gửi.
 - [ ] **Nhập dữ liệu hiệu chỉnh doanh thu** *(người dùng)* — 3–5 game đã biết doanh thu thật cho mỗi thị trường quan tâm (VN, US…) trong *Cài Đặt → Hiệu Chỉnh Mô Hình*.
 - [ ] **Chỉnh ngưỡng cảnh báo** — sau ~1 tuần dữ liệu (từ ~30/11/2026), xem tab Tín Hiệu Thị Trường và điều chỉnh ngưỡng breakout / bứt phá bền vững cho phù hợp lượng tin mong muốn.
-- [ ] **Làm lại crawl radar game sắp ra mắt** — luồng tìm pre-order qua App Store Search hiện không tìm được game nào, nên 100% radar là danh sách nhập tay chưa xác minh. Hướng: lấy danh sách pre-order từ App Store (trang "Coming Soon"/pre-order theo quốc gia) và Google Play (pre-registration), hoặc cho phép người dùng tự thêm/sửa game trên radar kèm nguồn.
+- [ ] **Làm lại crawl radar game sắp ra mắt** — luồng tìm pre-order qua App Store Search hiện không tìm được game nào, nên 100% radar là danh sách nhập tay chưa xác minh. Đã bổ sung kiểm tra ngày, tính lại countdown và chống trùng game giữa các truy vấn/khu vực; vẫn cần nguồn pre-order chính thức hơn từ App Store/Google Play hoặc cho phép người dùng tự thêm/sửa game kèm nguồn.
 - [x] **CI trên GitHub Actions** — đã có workflow cho push/PR, sẽ chạy trên GitHub khi đẩy thay đổi lên repository.
 
 ### Ưu tiên trung bình
