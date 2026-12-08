@@ -4329,6 +4329,25 @@
         </button>
       </div>
 
+      <!-- Explicit DeepSeek topic analysis: never runs automatically -->
+      <div class="p-4 rounded-2xl bg-cyan-950/20 border border-cyan-500/30 space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h4 class="text-sm font-bold text-cyan-300 flex items-center gap-2"><i data-lucide="brain-circuit" class="w-4 h-4"></i> DeepSeek Research theo chủ đề</h4>
+            <p class="text-[10px] text-slate-400 mt-1">Chỉ gửi request khi bạn bấm nút. Kết quả cùng dữ liệu đầu vào sẽ được cache.</p>
+          </div>
+          <span id="deepseekAnalysisStatus" class="text-[10px] text-slate-400"></span>
+        </div>
+        <div class="flex flex-wrap gap-2 items-center">
+          <select id="deepseekTopic" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white"></select>
+          <button id="deepseekAnalyzeButton" onclick="requestDeepSeekAnalysis()" class="px-3 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold flex items-center gap-1.5">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i> Phân tích chủ đề đã chọn
+          </button>
+          <button onclick="requestDeepSeekAnalysis(true)" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">Gọi lại API</button>
+        </div>
+        <div id="deepseekAnalysisResult" class="hidden space-y-3 text-xs"></div>
+      </div>
+
       <!-- SUB-TAB 0: GAMEPLAY DECONSTRUCTION & CLONE BLUEPRINT 1:1 -->
       <div id="modalSubTabContent-deconstruct" class="space-y-5">
         <!-- Action Header -->
@@ -4901,31 +4920,12 @@
         </div>
 
         <!-- AI Analysis Result Card Container -->
-         <div id="modalAiResultCard" class="hidden p-5 rounded-2xl bg-slate-950/90 border border-purple-500/40 space-y-4">
+        <div id="modalAiResultCard" class="hidden p-5 rounded-2xl bg-slate-950/90 border border-purple-500/40 space-y-4">
           <div class="flex items-center justify-between border-b border-purple-500/20 pb-2">
             <div class="flex items-center gap-2">
               <div class="p-1.5 rounded-lg bg-purple-500/20 text-purple-300">
                 <i data-lucide="sparkles" class="w-4 h-4"></i>
-         </div>
-
-        <!-- Explicit DeepSeek topic analysis: never runs automatically -->
-        <div class="p-4 rounded-2xl bg-cyan-950/20 border border-cyan-500/30 space-y-3">
-          <div class="flex items-center justify-between gap-2 flex-wrap">
-            <div>
-              <h4 class="text-sm font-bold text-cyan-300 flex items-center gap-2"><i data-lucide="brain-circuit" class="w-4 h-4"></i> DeepSeek Research theo chủ đề</h4>
-              <p class="text-[10px] text-slate-400 mt-1">Chỉ gửi request khi bạn bấm nút. Kết quả cùng dữ liệu đầu vào sẽ được cache.</p>
-            </div>
-            <span id="deepseekAnalysisStatus" class="text-[10px] text-slate-400"></span>
-          </div>
-          <div class="flex flex-wrap gap-2 items-center">
-            <select id="deepseekTopic" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white"></select>
-            <button id="deepseekAnalyzeButton" onclick="requestDeepSeekAnalysis()" class="px-3 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold flex items-center gap-1.5">
-              <i data-lucide="send" class="w-3.5 h-3.5"></i> Phân tích chủ đề đã chọn
-            </button>
-            <button onclick="requestDeepSeekAnalysis(true)" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">Gọi lại API</button>
-          </div>
-          <div id="deepseekAnalysisResult" class="hidden space-y-3 text-xs"></div>
-        </div>
+              </div>
               <div>
                 <h4 class="text-sm font-bold text-white">Báo Cáo Bóc Tách Trí Tuệ Nhân Tạo (AI Teardown)</h4>
                 <p id="modalAiSourceBadge" class="text-[10px] text-purple-400">Nguồn: --</p>
@@ -4933,7 +4933,6 @@
             </div>
             <button onclick="toggleAiCard()" class="text-slate-400 hover:text-white text-xs cursor-pointer">Ẩn</button>
           </div>
-
           <div id="modalAiContent" class="space-y-4 text-xs leading-relaxed text-slate-300"></div>
         </div>
 

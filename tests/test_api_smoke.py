@@ -49,6 +49,19 @@ def test_cdn_scripts_are_pinned():
         assert re.search(r"[@/]\d+\.\d+\.\d+", u), f"CDN URL without pinned version: {u}"
 
 
+def test_deepseek_research_controls_are_outside_hidden_modal_cards():
+    from bs4 import BeautifulSoup
+    from app.config import BASE_DIR
+
+    html = (BASE_DIR / "app" / "templates" / "index.html").read_text(encoding="utf-8")
+    soup = BeautifulSoup(html, "html.parser")
+    control = soup.find(id="deepseekAnalysisResult")
+    assert control is not None
+    hidden_ai_result = soup.find(id="modalAiResultCard")
+    assert hidden_ai_result is not None and hidden_ai_result not in control.parents
+    assert not any(str(parent.get("id", "")).startswith("modalSubTabContent-") for parent in control.parents)
+
+
 def test_overview_items_include_game_id_and_resolve_details(insert, monkeypatch):
     import app.main as main
     monkeypatch.setattr(main.crawl_service, "start_schedule", lambda *a, **k: None)
