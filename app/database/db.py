@@ -364,12 +364,14 @@ def save_upcoming_games(games: List[Dict[str, Any]]):
         title, developer, publisher, platform, regions, genre,
         expected_release_date, countdown_days, hype_score, pre_reg_count,
         threat_level, target_audience, threat_analysis, tactical_advice,
-        icon_url, banner_url, store_url, is_tracked, status, updated_at, data_source
+        icon_url, banner_url, store_url, is_tracked, status, updated_at, data_source,
+        verification_status, source_url, last_verified_at
     ) VALUES (
         :title, :developer, :publisher, :platform, :regions, :genre,
         :expected_release_date, :countdown_days, :hype_score, :pre_reg_count,
         :threat_level, :target_audience, :threat_analysis, :tactical_advice,
-        :icon_url, :banner_url, :store_url, :is_tracked, :status, :updated_at, :data_source
+        :icon_url, :banner_url, :store_url, :is_tracked, :status, :updated_at, :data_source,
+        :verification_status, :source_url, :last_verified_at
     )
     ON CONFLICT(title, platform) DO UPDATE SET
         developer = excluded.developer,
@@ -389,11 +391,19 @@ def save_upcoming_games(games: List[Dict[str, Any]]):
         store_url = excluded.store_url,
         status = excluded.status,
         updated_at = excluded.updated_at,
-        data_source = excluded.data_source;
+        data_source = excluded.data_source,
+        verification_status = excluded.verification_status,
+        source_url = excluded.source_url,
+        last_verified_at = excluded.last_verified_at
+    WHERE upcoming_mobile_games.is_user_edited = 0;
     """
 
+    protected = {(row["original_title"] or row["title"], row["original_platform"] or row["platform"])
+                 for row in cursor.execute("SELECT title,platform,original_title,original_platform FROM upcoming_mobile_games WHERE is_user_edited=1")}
     records = []
     for g in games:
+        if (g.get("title"), g.get("platform", "iOS / Android")) in protected:
+            continue
         rec = dict(g)
         rec.setdefault("developer", "")
         rec.setdefault("publisher", "")
@@ -402,7 +412,7 @@ def save_upcoming_games(games: List[Dict[str, Any]]):
         rec.setdefault("genre", "Game")
         rec.setdefault("expected_release_date", "")
         rec.setdefault("countdown_days", 0)
-        rec.setdefault("hype_score", 80)
+        rec.setdefault("hype_score", None)
         rec.setdefault("pre_reg_count", "")
         rec.setdefault("threat_level", "MEDIUM")
         rec.setdefault("target_audience", "")
@@ -414,6 +424,10 @@ def save_upcoming_games(games: List[Dict[str, Any]]):
         rec.setdefault("is_tracked", 0)
         rec.setdefault("status", "PRE_REGISTRATION")
         rec.setdefault("data_source", "curated")
+        live = rec["data_source"] == "app_store_live" and bool(rec.get("store_url"))
+        rec["verification_status"] = "verified" if live else "unverified"
+        rec["source_url"] = rec.get("store_url", "") if live else ""
+        rec["last_verified_at"] = now_str if live else None
         rec["updated_at"] = now_str
         records.append(rec)
 
@@ -426,15 +440,23 @@ def get_upcoming_mobile_games(
     genre: Optional[str] = None,
     threat_level: Optional[str] = None,
     search: Optional[str] = None,
-    limit: int = 100
+    limit: int = 100,
+    verification_status: Optional[str] = None,
+    include_archived: bool = False
 ) -> List[Dict[str, Any]]:
     """Retrieves filtered list of upcoming mobile games sorted by threat level and countdown days."""
     conn = get_db_connection()
     cursor = conn.cursor()
 
     # Hide games whose release date has already passed (no longer "upcoming")
-    conditions = ["(expected_release_date IS NULL OR expected_release_date = '' OR expected_release_date >= ?)"]
-    params = [date.today().isoformat()]
+    conditions, params = [], []
+    if not include_archived:
+        conditions += ["status NOT IN ('RELEASED','CANCELLED')",
+                       "(status='POSTPONED' OR expected_release_date IS NULL OR expected_release_date = '' OR expected_release_date >= ?)"]
+        params.append(date.today().isoformat())
+    if verification_status and verification_status != "all":
+        conditions.append("verification_status=?")
+        params.append(verification_status)
 
     if region and region.lower() != "all":
         conditions.append("regions LIKE ?")
@@ -478,12 +500,18 @@ def get_upcoming_mobile_games(
 
 
 def _with_live_countdown(item: Dict[str, Any]) -> Dict[str, Any]:
-    """countdown_days is stored at crawl time; recompute it from the release date."""
+    """A countdown requires an explicitly verified release date and an active release status."""
+    item["is_verified"] = bool(item.get("verification_status") == "verified" and item.get("source_url") and item.get("last_verified_at"))
+    item["countdown_days"] = None
     try:
-        item["countdown_days"] = max(0, (date.fromisoformat(item["expected_release_date"]) - date.today()).days)
-    except Exception:
+        if item["is_verified"] and item.get("status") not in ("POSTPONED", "CANCELLED", "RELEASED"):
+            item["countdown_days"] = max(0, (date.fromisoformat(item["expected_release_date"]) - date.today()).days)
+    except (ValueError, TypeError, KeyError):
         pass
-    item["is_verified"] = item.get("data_source") != "curated"
+    # Verifying the release announcement does not verify hand-written popularity metrics.
+    item["hype_score"] = None
+    if item.get("data_source") in ("curated", "manual"):
+        item["pre_reg_count"] = ""
     return item
 
 def get_upcoming_game_by_id(item_id: int) -> Optional[Dict[str, Any]]:
@@ -516,7 +544,7 @@ def get_radar_threat_stats() -> Dict[str, Any]:
     cursor = conn.cursor()
 
     today = date.today().isoformat()
-    upcoming = "(expected_release_date IS NULL OR expected_release_date = '' OR expected_release_date >= ?)"
+    upcoming = "status NOT IN ('RELEASED','CANCELLED') AND (status='POSTPONED' OR expected_release_date IS NULL OR expected_release_date = '' OR expected_release_date >= ?)"
 
     cursor.execute(f"SELECT COUNT(*) as total FROM upcoming_mobile_games WHERE {upcoming}", (today,))
     total = cursor.fetchone()["total"]
@@ -528,12 +556,14 @@ def get_radar_threat_stats() -> Dict[str, Any]:
     high = cursor.fetchone()["cnt"]
 
     in_30d = (date.today() + timedelta(days=30)).isoformat()
-    cursor.execute("SELECT COUNT(*) as cnt FROM upcoming_mobile_games WHERE expected_release_date >= ? AND expected_release_date <= ?",
+    cursor.execute("SELECT COUNT(*) as cnt FROM upcoming_mobile_games WHERE verification_status='verified' AND source_url!='' AND last_verified_at IS NOT NULL AND status NOT IN ('POSTPONED','RELEASED','CANCELLED') AND expected_release_date >= ? AND expected_release_date <= ?",
                    (today, in_30d))
     imminent_30d = cursor.fetchone()["cnt"]
 
     cursor.execute("SELECT COUNT(*) as cnt FROM upcoming_mobile_games WHERE data_source = 'curated' AND " + upcoming, (today,))
     curated_count = cursor.fetchone()["cnt"]
+    cursor.execute("SELECT COUNT(*) as cnt FROM upcoming_mobile_games WHERE verification_status='verified' AND source_url!='' AND last_verified_at IS NOT NULL AND " + upcoming, (today,))
+    verified_count = cursor.fetchone()["cnt"]
 
     cursor.execute(f"""
     SELECT genre, COUNT(*) as count 
@@ -552,5 +582,6 @@ def get_radar_threat_stats() -> Dict[str, Any]:
         "high_threats": high,
         "imminent_30d": imminent_30d,
         "curated_count": curated_count,
+        "verified_count": verified_count,
         "top_threatened_genres": top_threatened_genres
     }

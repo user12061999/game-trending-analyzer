@@ -50,6 +50,8 @@ Hệ thống phân tích xu hướng thị trường game **Mobile (iOS & Androi
 
 **Điều hướng:** nhóm Thị Trường chứa các công cụ nghiên cứu và Báo Cáo Ngày/Tuần. Các generator, simulator và thư viện ý tưởng được chuyển sang **Công Cụ Thử Nghiệm & Tham Khảo**.
 
+**Cập nhật 10/12/2026:** crawl bù theo từng nguồn; Radar có quản lý/xác minh nguồn phát hành; DeepSeek có lịch sử 7/30/90 ngày, dẫn chứng và bản phân tích đã lưu; kết nối feed CSV BXH Android tự động; cảnh báo riêng cho Watchlist.
+
 ---
 
 ## 🚀 Hướng Dẫn Cài Đặt & Chạy
@@ -90,7 +92,9 @@ Sao chép `.env.example` thành `.env` rồi điền giá trị. File `.env` và
 | `DAILY_CRAWL_HOUR` / `DAILY_CRAWL_MINUTE` | Giờ crawl hằng ngày (giờ máy) | `6` / `0` |
 | `CRAWL_COUNTRIES` | Quốc gia crawl mặc định | `us,vn,kr,jp,global` |
 
-**Lịch crawl:** crawl chạy theo cron vào giờ cố định mỗi ngày. Nếu máy tắt đúng giờ đó, lần khởi động kế tiếp sẽ tự **crawl bù** khi hôm nay chưa có snapshot. Mọi request mạng của crawler có retry + backoff (429/5xx/lỗi mạng).
+**Lịch crawl:** crawl chạy theo cron vào giờ cố định mỗi ngày. Nếu máy tắt đúng giờ đó, lần khởi động kế tiếp sẽ tự **crawl bù** cho các nguồn hôm nay chưa đầy đủ. Các crawler tích hợp sẵn có retry + backoff (429/5xx/lỗi mạng); feed Android được kiểm tra lại theo cơ chế crawl bù từng nguồn.
+
+Việc crawl bù được kiểm tra theo **cửa hàng + quốc gia + loại bảng**, không dựa vào một snapshot bất kỳ. Nguồn chính thức thiếu rank trong Top N vẫn được đánh dấu chưa đầy đủ; mẫu tìm kiếm/SteamSpy có dữ liệu được tính là đã thu thập, không mang nghĩa có BXH đầy đủ. Server thử lại các nguồn thiếu mỗi giờ. Tại **Tín Hiệu Thị Trường → Sức Khỏe Dữ Liệu**, xem tiến độ từng nguồn và bấm **Crawl lại nguồn lỗi / thiếu**, hoặc thử lại riêng một nguồn. Các bảng đã đầy đủ được giữ nguyên khi chạy bù.
 
 ### 🕕 Crawl tự động kể cả khi không mở Dashboard
 
@@ -102,7 +106,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install_scheduled_tasks.ps1
 
 Lệnh này tạo 2 tác vụ trong Windows Task Scheduler (thư mục `\GameTrendAnalyzer\`):
 
-- **Daily Crawl** — chạy `scripts\crawl_once.py` lúc 06:00 và 18:00 (lần 18:00 là lưới an toàn). Script tự bỏ qua nếu hôm nay đã có dữ liệu, và Windows tự chạy bù khi máy bật lại nếu lỡ giờ. Log ở `data\logs\`.
+- **Daily Crawl** — chạy `scripts\crawl_once.py` lúc 06:00 và 18:00 (lần 18:00 là lưới an toàn). Script chỉ chạy lại nguồn thiếu/lỗi/chưa đủ Top N và Windows tự chạy bù khi máy bật lại nếu lỡ giờ. Lượt crawl còn nguồn thiếu trả exit code 1 để tiện giám sát. Log ở `data\logs\`.
 - **Weekly DB Backup** — Chủ nhật 12:00 sao lưu database vào `dataackups\`, giữ 8 bản mới nhất.
 
 Web server và tác vụ dùng chung khóa `data\crawl.lock` nên không bao giờ crawl trùng nhau. Tùy chọn: `-CrawlTime 07:30` để đổi giờ, `-Uninstall` để gỡ. Crawl thủ công: `.\.venv\Scripts\python scripts\crawl_once.py --force`.
@@ -118,8 +122,21 @@ Web server và tác vụ dùng chung khóa `data\crawl.lock` nên không bao gi�
 | 📈 Bứt phá bền vững | Game tăng ≥ N bậc đều đặn trong cửa sổ ngày (bỏ qua cú nhảy đơn lẻ) | 1 lần/cửa sổ |
 | ⚠️ Crawl lỗi | Nguồn crawl lỗi hoặc dữ liệu cũ > 36 giờ | 1 lần/ngày cho mỗi nhóm lỗi |
 | 🗓️ Bản tin tuần | Xu hướng thể loại, vào lần crawl đầu tiên từ ngày đã chọn trở đi | 1 lần/tuần |
+| 🔔 Watchlist | Phiên bản, giá, rating, rank/vào/rời Top của mục tiêu đang bật | Theo thay đổi/ngày/kênh; chỉ thử lại kênh chưa gửi thành công |
 
 Mọi cảnh báo đã gửi được lưu trong bảng `alert_log` và hiển thị ở mục "Cảnh Báo Đã Gửi Gần Đây".
+
+Cảnh báo Watchlist mặc định tắt. Bật **Cài Đặt → Cấu Hình Cảnh Báo → Gửi thay đổi Watchlist**, rồi chọn **Gửi cảnh báo** và các loại thay đổi cần theo dõi tại **Đối thủ & Nghiên cứu cá nhân → Theo dõi chủ động**. Chỉ gửi thay đổi phát hiện trong ngày hiện tại, không gửi bù lịch sử cũ. Lần cập nhật đầu tiên chỉ lập mốc nền. Cập nhật Watchlist thủ công cũng chạy kiểm tra cảnh báo. Một thay đổi phiên bản/giá chung cho cả mục tiêu Free/Grossing chỉ gửi một thông báo cho mỗi thị trường và kênh.
+
+### Radar có nguồn xác minh
+
+Trong **Radar Mobile → Thêm game / xác minh thông tin phát hành**, thêm game hoặc bấm **Sửa / xác minh nguồn** trên thẻ hiện có. Ghi URL thông báo chính thức/store, ngày kiểm tra, khu vực và trạng thái (đăng ký trước, thử nghiệm, đã hoãn, đã ra mắt hoặc đã hủy). Nguồn do người dùng xác minh được ghi rõ; đây không phải xác minh độc lập của hệ thống. Countdown chỉ hiện với ngày phát hành đã xác minh, và tắt khi game hoãn/ra mắt/hủy. Có bộ lọc nguồn và tùy chọn xem các mục đã lưu trữ. Các lần crawl không ghi đè thông tin người dùng đã sửa, kể cả khi đã đổi tên game. Các số hype/lượt đăng ký nhập tay không được hiển thị như số đo thật.
+
+### Kết nối BXH Android tự động
+
+Tại **Đối thủ & Nghiên cứu cá nhân → Nguồn Android**, cấu hình URL feed CSV từ nguồn bạn có quyền sử dụng, URL nguồn đối chiếu, Top N, quốc gia và loại bảng; Bearer token là tùy chọn và API cấu hình chỉ trả trạng thái có token. URL hỗ trợ `{country}`, `{ranking_type}`, `{date}` (YYYY-MM-DD). Xác nhận nguồn là BXH theo quốc gia rồi bật crawl tự động. Có thể bấm **Crawl các bảng Android còn thiếu** để chạy ngay nguồn này.
+
+Mỗi response cần CSV UTF-8 tối đa 2 MB, có đúng một bảng cho thị trường, loại bảng và ngày đang yêu cầu; đầy đủ rank 1–N, không trùng game/rank. Các cột giống file CSV mẫu: `snapshot_date,country,ranking_type,rank,game_id,title`, tùy chọn `developer,genre,score,price`. Feed sai ngày/thiếu dữ liệu/lỗi truy cập không thay thế dữ liệu đã lưu. Nguồn được ghi là `external_chart`, tách khỏi `search_results`. Connector này nhận CSV chuẩn hóa; API thương mại trả JSON cần adapter chuyển đổi tại nguồn, và không có tài khoản/nhà cung cấp thương mại được tích hợp sẵn. Mô hình tài chính Android vẫn cần hiệu chỉnh riêng.
 
 ---
 
@@ -132,6 +149,7 @@ Mọi cảnh báo đã gửi được lưu trong bảng `alert_log` và hiển t
 - **Lịch sử:** lọc theo game + cửa hàng + quốc gia + loại bảng, lấy các ngày gần nhất. Một snapshot chỉ tạo một điểm; ngày thiếu giữ `null`.
 - **AI:** kết quả phân tích tách bằng chứng snapshot có nguồn khỏi các giả thuyết gameplay, kiếm tiền và người chơi. Các giả thuyết cần kiểm chứng bằng nghiên cứu riêng.
 - **DeepSeek:** là chức năng gọi theo yêu cầu riêng; không tự chạy khi crawl, mở modal, tải review hay tạo báo cáo. Người dùng phải chọn một chủ đề rồi bấm phân tích. Kết quả được cache theo game, ngữ cảnh, chủ đề và model; nút "Gọi lại API" mới bỏ qua cache.
+- **Dẫn chứng DeepSeek:** chọn cửa sổ 7/30/90 ngày; snapshot giữ đúng cửa hàng/quốc gia/loại bảng, review và sự kiện giữ đúng kỳ. Nhận định liên kết tới ID dữ liệu đã gửi và URL gốc nếu có; ID dẫn chứng không tồn tại bị loại bỏ và nhận định thiếu dẫn chứng được ghi thành giả thuyết. Có dẫn chứng không bảo đảm diễn giải AI đúng. Mỗi lần gọi thành công lưu một bản riêng; mở lịch sử không gọi LLM.
 - **Giả lập:** dữ liệu tạo bởi nút "Simulate" trong MMP Stream được gắn nhãn **DEMO** và đếm riêng.
 - **Steam offline:** khi không gọi được Steam API, giao diện hiển thị `N/A` kèm cảnh báo thay vì số liệu mẫu.
 - **Mobile "global":** cả hai crawler mobile đều bỏ qua `global`; không dùng dữ liệu US để đại diện toàn cầu. Dữ liệu Google Play cũ ghi `global` được giữ nguyên để đối chiếu, với `source_country=us`.
@@ -192,6 +210,7 @@ d:\game-trending-analyzer\
 - `GET /api/genres`: Dữ liệu phân bổ thể loại cho biểu đồ.
 - `POST /api/crawl`: Kích hoạt crawl dữ liệu mới ngay lập tức.
 - `GET /api/crawl/status`: Xem lịch sử và trạng thái crawl gần nhất.
+- `POST /api/crawl/retry`: chạy lại nguồn lỗi/thiếu; nhận `source_key` để chọn một nguồn hoặc `android_only=true` để chỉ chạy feed Android.
 - `GET /api/report`: Bản tóm tắt thị trường dạng bài viết.
 - `GET /api/export/excel`: Tải toàn bộ bảng xếp hạng ra file `.xlsx`.
 - `GET /api/export/csv`: Tải bảng xếp hạng ra file `.csv`.
@@ -203,6 +222,9 @@ d:\game-trending-analyzer\
 - `GET /api/game/{game_id}` và `/history`: nhận `platform`, `country`, `ranking_type`, `days`, `target_date` để giữ đúng ngữ cảnh bảng.
 - `GET /api/deepseek/topics` · `GET/POST /api/deepseek/config`: danh sách chủ đề và cấu hình DeepSeek, API chỉ trả key đã che.
 - `POST /api/deepseek/analyze`: phân tích một game theo chủ đề đã chọn; không gọi tự động và trả `cache_hit` để biết có phát sinh request hay không.
+- `GET /api/deepseek/history?game_id=...&platform=...&country=...&ranking_type=...` · `GET /api/deepseek/history/{id}`: xem các bản phân tích và dẫn chứng đã lưu.
+- `POST /api/radar/entries` · `PUT /api/radar/entries/{id}`: quản lý thông tin game sắp ra mắt, nguồn và trạng thái xác minh.
+- `GET/PUT /api/intelligence/android/source`: cấu hình feed Android (không trả token thô).
 - `GET /api/research/game/{game_id}?days=30&platform=mobile_appstore&ranking_type=top_grossing`: các chuỗi quốc gia cùng định nghĩa bảng và mốc sự kiện.
 - `POST /api/research/game/{game_id}/events`: thêm mốc với `event_date`, `event_type`, `title`, `source_url` HTTP(S), `notes` tùy chọn.
 - `DELETE /api/research/events/{event_id}`: xóa riêng một mốc sự kiện.

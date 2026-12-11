@@ -2,6 +2,63 @@
 // --- FEATURE: MOBILE RADAR (UPCOMING & PRE-REGISTRATION) ---
 let currentActiveRadarGame = null;
 const debounceRadarSearch = debounce(() => loadRadarUpcoming(), 350);
+let radarEditingBanner = '';
+const RADAR_STATUS_LABELS = { ANNOUNCED: 'Đã công bố', PRE_REGISTRATION: 'Đăng ký trước', CBT: 'Thử nghiệm', POSTPONED: 'Đã hoãn', RELEASED: 'Đã ra mắt', CANCELLED: 'Đã hủy' };
+
+function radarCountdownLabel(game) {
+  if (['POSTPONED', 'RELEASED', 'CANCELLED'].includes(game.status)) return RADAR_STATUS_LABELS[game.status];
+  if (game.countdown_days == null) return game.is_verified ? 'Chưa có ngày phát hành' : 'Ngày chưa xác minh';
+  return game.countdown_days === 0 ? 'Ngày phát hành dự kiến: hôm nay' : `Còn ${game.countdown_days} ngày`;
+}
+
+function resetRadarEntry() {
+  document.getElementById('radarEntryForm').reset();
+  document.getElementById('radarEntryForm').elements.entry_id.value = '';
+  document.getElementById('radarEntryMessage').textContent = '';
+  radarEditingBanner = '';
+}
+
+async function editRadarEntry(id) {
+  try {
+    const response = await fetch('/api/radar/game/' + id);
+    const data = await response.json();
+    if (data.error) throw new Error(data.error);
+    const form = document.getElementById('radarEntryForm');
+    resetRadarEntry();
+    for (const element of form.elements) {
+      if (element.name && data[element.name] != null) element.value = String(data[element.name]);
+    }
+    form.elements.entry_id.value = data.id;
+    form.elements.last_verified_at.value = (data.last_verified_at || '').slice(0, 10);
+    radarEditingBanner = data.banner_url || '';
+    document.getElementById('radarEditorPanel').open = true;
+    document.getElementById('radarEditorPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (error) { showToast(error.message); }
+}
+
+async function saveRadarEntry(event) {
+  event.preventDefault();
+  const form = event.target;
+  const button = form.querySelector('button[type="submit"], button:not([type])');
+  const payload = Object.fromEntries(new FormData(form));
+  const id = payload.entry_id;
+  delete payload.entry_id;
+  payload.expected_release_date = payload.expected_release_date || null;
+  payload.last_verified_at = payload.last_verified_at || null;
+  payload.banner_url = radarEditingBanner;
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/radar/entries' + (id ? '/' + id : ''), {
+      method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Kiểm tra lại các trường thông tin.');
+    form.elements.entry_id.value = data.id;
+    document.getElementById('radarEntryMessage').textContent = 'Đã lưu. Thông tin bạn sửa được giữ qua các lần crawl tự động.';
+    await loadRadarUpcoming();
+  } catch (error) { document.getElementById('radarEntryMessage').textContent = error.message; }
+  finally { button.disabled = false; }
+}
 
 async function loadRadarUpcoming() {
   const grid = document.getElementById('radarGamesGrid');
@@ -14,8 +71,8 @@ async function loadRadarUpcoming() {
       .then(stats => {
         document.getElementById('radarStatTotal').innerText = stats.total_tracked || 0;
         const totalEl = document.getElementById('radarStatTotal');
-        if (totalEl && stats.curated_count) totalEl.title = `${stats.curated_count} game từ danh sách nhập tay (chưa xác minh), còn lại phát hiện tự động từ App Store`;
-        document.getElementById('radarStatCritical').innerText = stats.critical_threats || 0;
+        if (totalEl) totalEl.title = `${stats.verified_count || 0} game có nguồn xác minh / ${stats.total_tracked || 0} game trong Radar`;
+        document.getElementById('radarStatCritical').innerText = stats.verified_count || 0;
         document.getElementById('radarStatImminent').innerText = stats.imminent_30d || 0;
         if (stats.top_threatened_genres && stats.top_threatened_genres.length > 0) {
           document.getElementById('radarStatTopGenre').innerText = stats.top_threatened_genres[0].genre;
@@ -34,6 +91,8 @@ async function loadRadarUpcoming() {
     if (region && region !== 'all') params.append('region', region);
     if (threat && threat !== 'all') params.append('threat_level', threat);
     if (search) params.append('search', search);
+    params.set('verification_status', document.getElementById('radarFilterVerification').value);
+    params.set('include_archived', document.getElementById('radarIncludeArchived').checked);
 
     const res = await fetch(`/api/radar/upcoming?${params.toString()}`);
     const data = await res.json();
@@ -53,16 +112,16 @@ async function loadRadarUpcoming() {
 
     grid.innerHTML = games.map(g => {
       let threatBadgeClass = 'bg-slate-700/30 text-slate-300 border-slate-600/30';
-      let threatText = '🟡 Trung Bình';
+      let threatText = 'Đánh giá biên tập · chưa kiểm chứng';
       let cardBorderClass = 'border-slate-800';
 
       if (g.threat_level === 'CRITICAL') {
         threatBadgeClass = 'bg-rose-500/20 text-rose-400 border-rose-500/40 font-bold';
-        threatText = '🔴 CỰC KỲ NGUY HIỂM';
+        threatText = 'Biên tập: cạnh tranh rất cao · chưa kiểm chứng';
         cardBorderClass = 'border-rose-500/30 hover:border-rose-500/60 shadow-rose-950/20';
       } else if (g.threat_level === 'HIGH') {
         threatBadgeClass = 'bg-amber-500/20 text-amber-400 border-amber-500/40 font-bold';
-        threatText = '🟠 NGUY HIỂM CAO';
+        threatText = 'Biên tập: cạnh tranh cao · chưa kiểm chứng';
         cardBorderClass = 'border-amber-500/30 hover:border-amber-500/60';
       }
 
@@ -73,10 +132,10 @@ async function loadRadarUpcoming() {
         countdownClass = 'bg-amber-500/20 text-amber-400 border-amber-500/30 font-bold';
       }
 
-      const countdownLabel = g.countdown_days > 0 ? `Còn ${g.countdown_days} ngày` : 'Sắp ra mắt';
+      const countdownLabel = radarCountdownLabel(g);
       const sourceBadge = g.is_verified
-        ? '<span class="px-2 py-0.5 rounded-full text-[10px] border bg-emerald-500/20 text-emerald-300 border-emerald-500/40" title="Phát hiện tự động từ App Store">✔ App Store</span>'
-        : '<span class="px-2 py-0.5 rounded-full text-[10px] border bg-slate-900/80 text-amber-300 border-amber-500/40" title="Danh sách nhập tay trong code: ngày ra mắt, hype, lượt đăng ký và mức đe dọa chưa được xác minh; ảnh là ảnh minh họa">✎ Thủ công · chưa xác minh</span>';
+        ? `<span class="px-2 py-0.5 rounded-full text-[10px] border bg-emerald-500/20 text-emerald-300 border-emerald-500/40">✔ ${g.data_source === 'app_store_live' ? 'Store ghi nhận' : 'Người dùng xác minh'}</span>`
+        : '<span class="px-2 py-0.5 rounded-full text-[10px] border bg-slate-900/80 text-amber-300 border-amber-500/40">Chưa xác minh</span>';
       const hasHype = g.hype_score !== null && g.hype_score !== undefined;
       const isTracked = g.is_tracked === 1;
       const starClass = isTracked ? 'text-amber-400 fill-amber-400' : 'text-slate-400 hover:text-amber-400';
@@ -135,7 +194,7 @@ async function loadRadarUpcoming() {
               <div class="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800/80 text-xs">
                 <div>
                   <span class="text-[10px] text-slate-400 uppercase font-semibold block">Đăng ký trước:</span>
-                  <span class="font-bold text-emerald-400">${escHtml(g.pre_reg_count || 'Đang mở')}</span>
+                  <span class="font-bold text-emerald-400">${escHtml(g.pre_reg_count || 'Chưa có số liệu')}</span>
                 </div>
                 <div>
                   <div class="flex items-center justify-between text-[10px] text-slate-400 uppercase font-semibold">
@@ -149,14 +208,15 @@ async function loadRadarUpcoming() {
               </div>
 
               <!-- Tactical Advice Snippet -->
-              <div class="text-[11px] text-slate-300/90 bg-rose-950/10 border border-rose-500/20 p-2.5 rounded-xl leading-relaxed line-clamp-2">
-                <span class="text-rose-400 font-bold">⚠️ Khuyến nghị:</span> ${escHtml(g.tactical_advice || g.threat_analysis || '')}
-              </div>
+              <p class="text-[11px] text-slate-400">${escHtml(RADAR_STATUS_LABELS[g.status] || g.status)} · Ngày dự kiến: ${escHtml(g.expected_release_date || 'Chưa công bố')}${g.is_verified ? ' · Kiểm tra ' + escHtml((g.last_verified_at || '').slice(0, 10)) : ' · chưa xác minh'}</p>
+              ${/^https?:\/\//i.test(g.source_url || '') ? `<a href="${escHtml(g.source_url)}" target="_blank" rel="noopener noreferrer" class="text-[11px] text-indigo-300 underline">Xem nguồn thông báo</a>` : ''}
+              ${g.verification_notes ? `<p class="text-[11px] text-slate-300">${escHtml(g.verification_notes)}</p>` : ''}
             </div>
           </div>
 
           <!-- Action Footer -->
           <div class="p-4 pt-0">
+            <button onclick="editRadarEntry(${g.id})" class="w-full py-2 mb-2 text-xs rounded-xl bg-indigo-600/20 text-indigo-300">Sửa / xác minh nguồn</button>
             <button onclick="openRadarModal(${g.id})" class="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-rose-600 text-slate-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer">
               <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
               <span>Xem Phân Tích Đe Dọa & Chiến Thuật</span>
@@ -194,27 +254,26 @@ async function openRadarModal(gameId) {
     const threatBadge = document.getElementById('radarModalThreatBadge');
     if (game.threat_level === 'CRITICAL') {
       threatBadge.className = 'text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30';
-      threatBadge.innerText = '🔴 CỰC KỲ NGUY HIỂM (CRITICAL)';
+      threatBadge.innerText = 'Biên tập: cạnh tranh rất cao · chưa kiểm chứng';
     } else if (game.threat_level === 'HIGH') {
       threatBadge.className = 'text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30';
-      threatBadge.innerText = '🟠 NGUY HIỂM CAO (HIGH)';
+      threatBadge.innerText = 'Biên tập: cạnh tranh cao · chưa kiểm chứng';
     } else {
       threatBadge.className = 'text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-700/30 text-slate-300 border border-slate-600/30';
-      threatBadge.innerText = '🟡 TRUNG BÌNH (MEDIUM)';
+      threatBadge.innerText = 'Đánh giá biên tập · chưa kiểm chứng';
     }
 
     document.getElementById('radarModalDate').innerText = game.expected_release_date || 'Chưa công bố';
-    document.getElementById('radarModalDaysLeft').innerText = game.countdown_days > 0 ? `Còn ${game.countdown_days} ngày` : 'Sắp diễn ra';
-    document.getElementById('radarModalPreReg').innerText = (game.pre_reg_count || 'Đang mở')
-      + (game.is_verified ? '' : '  ⚠️ (nhập tay, chưa xác minh)');
+    document.getElementById('radarModalDaysLeft').innerText = radarCountdownLabel(game);
+    document.getElementById('radarModalPreReg').innerText = game.pre_reg_count || 'Chưa có số liệu xác minh';
     document.getElementById('radarModalHype').innerText = (game.hype_score === null || game.hype_score === undefined) ? 'N/A' : `${game.hype_score} / 100`;
 
     document.getElementById('radarModalAudience').innerText = game.target_audience || 'Game thủ dòng game di động.';
-    document.getElementById('radarModalThreatAnalysis').innerText = game.threat_analysis || 'Chưa có phân tích chi tiết.';
-    document.getElementById('radarModalTacticalAdvice').innerText = game.tactical_advice || 'Theo dõi thêm diễn biến đăng ký trước.';
+    document.getElementById('radarModalThreatAnalysis').innerText = game.threat_analysis ? 'Ý kiến biên tập chưa kiểm chứng: ' + game.threat_analysis : 'Chưa có phân tích chi tiết.';
+    document.getElementById('radarModalTacticalAdvice').innerText = game.tactical_advice ? 'Ý kiến biên tập chưa kiểm chứng: ' + game.tactical_advice : 'Theo dõi thêm diễn biến đăng ký trước.';
 
     const storeLink = document.getElementById('radarModalStoreLink');
-    if (game.store_url) {
+    if (/^https?:\/\//i.test(game.store_url || '')) {
       storeLink.href = game.store_url;
       storeLink.classList.remove('hidden');
     } else {

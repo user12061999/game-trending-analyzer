@@ -36,6 +36,34 @@ class TargetSettings(BaseModel):
     track_rating: bool = True
     track_rank: bool = True
     rank_threshold: int = Field(default=10, ge=1, le=100)
+    notify: bool = True
+
+
+class AndroidSourceInput(BaseModel):
+    enabled: bool = False
+    source_name: str = Field(default="", max_length=120)
+    feed_url: str = Field(default="", max_length=2000)
+    source_url: str = Field(default="", max_length=2000)
+    token: Optional[str] = Field(default=None, max_length=4000)
+    top_n: int = Field(default=50, ge=1, le=1000)
+    countries: list[str] = Field(default_factory=lambda: ["vn", "us"], max_length=20)
+    ranking_types: list[Literal["top_free", "top_grossing"]] = Field(default_factory=lambda: ["top_free", "top_grossing"], max_length=2)
+    verified: bool = False
+
+
+@router.get("/android/source")
+def android_source():
+    from app.services.android_source import source_settings
+    return source_settings(public=True)
+
+
+@router.put("/android/source")
+def configure_android_source(payload: AndroidSourceInput):
+    from app.services.android_source import save_source_settings
+    try:
+        return save_source_settings(payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 class SegmentInput(BaseModel):

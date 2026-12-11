@@ -10,8 +10,13 @@ class FakeOrchestrator:
     def __init__(self):
         self.calls = 0
 
-    def run_full_crawl(self, countries=None):
+    def run_full_crawl(self, countries=None, sources=None):
         self.calls += 1
+        self.sources = sources
+        from app.services.chart_sources import record_chart_run
+        for source in sources or []:
+            record_chart_run([{"rank": 1}], source["platform"], source["country"], source["ranking_type"],
+                             source["top_n"], complete=True, source_name=source["source_name"])
         return {"total_items": 7}
 
 
@@ -62,10 +67,10 @@ def test_crawl_once_script_exit_codes(temp_db, insert, tmp_path, monkeypatch):
     import scripts.crawl_once as co
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     import app.crawlers.orchestrator as orch_mod
-    monkeypatch.setattr(orch_mod.CrawlerOrchestrator, "run_full_crawl", lambda self, countries=None: {"total_items": 3})
+    monkeypatch.setattr(orch_mod.CrawlerOrchestrator, "run_full_crawl", lambda self, countries=None, sources=None: {"total_items": 3})
     assert co.main([]) == 0
     insert([make_record("g", 1, days_ago(0))])
-    assert co.main([]) == 0  # skipped
+    assert co.main([]) == 0  # still repairs missing sources; a lone snapshot no longer skips the day
     assert crawl_lock.acquire("someone-else")
     assert co.main(["--force"]) == 2
     crawl_lock.release()

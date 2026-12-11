@@ -363,10 +363,12 @@ async function openGameModal(gameId, chart = {}) {
     currentActiveModalGameDesc = g.description || '';
     currentActiveModalHistory = history;
     await loadDeepSeekTopics();
+    if (requestId !== modalRequestId) return;
     const deepseekResult = document.getElementById('deepseekAnalysisResult');
     const deepseekStatus = document.getElementById('deepseekAnalysisStatus');
     if (deepseekResult) { deepseekResult.classList.add('hidden'); deepseekResult.replaceChildren(); }
     if (deepseekStatus) deepseekStatus.textContent = '';
+    loadDeepSeekHistory().catch(error => console.error('Không tải được lịch sử DeepSeek:', error));
     switchModalSubTab('overview');
 
     document.getElementById('modalGameTitle').innerText = g.title;
@@ -437,6 +439,34 @@ function toggleAiCard() {
 }
 
 let deepSeekTopicsLoaded = false;
+let deepSeekRequestInFlight = false;
+
+async function loadDeepSeekHistory() {
+  if (!currentActiveModalGame) return;
+  const requestId = modalRequestId;
+  const query = new URLSearchParams({ game_id: currentActiveModalGameId, platform: currentActiveModalGame.platform,
+    country: currentActiveModalGame.country, ranking_type: currentActiveModalGame.ranking_type });
+  const response = await fetch('/api/deepseek/history?' + query);
+  if (!response.ok) throw new Error('Không tải được lịch sử phân tích.');
+  const items = await response.json();
+  if (requestId !== modalRequestId) return;
+  document.getElementById('deepseekHistory').replaceChildren(new Option('Chọn bản phân tích đã lưu', ''),
+    ...items.map(item => new Option(`${item.created_at} · ${item.topic} · ${item.days} ngày · ${item.model}`, item.id)));
+}
+
+async function loadDeepSeekHistoryEntry() {
+  const id = document.getElementById('deepseekHistory').value;
+  if (!id) { showToast('Chọn bản phân tích đã lưu.'); return; }
+  const requestId = modalRequestId;
+  try {
+    const response = await fetch('/api/deepseek/history/' + encodeURIComponent(id));
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || 'Không mở được bản phân tích.');
+    if (requestId !== modalRequestId) return;
+    renderDeepSeekResult(data);
+    document.getElementById('deepseekAnalysisStatus').textContent = 'Đang xem bản đã lưu · không gọi API';
+  } catch (error) { showToast(error.message); }
+}
 
 async function loadDeepSeekTopics() {
   const select = document.getElementById('deepseekTopic');
@@ -459,32 +489,51 @@ function renderDeepSeekResult(data) {
     result.innerHTML = `<p class="text-amber-300">${escHtml(data.message || 'Không thể phân tích DeepSeek.')}</p>`;
     return;
   }
-  result.innerHTML = `<div class="p-3 rounded-xl bg-slate-950 border border-cyan-500/20"><b class="text-cyan-300">Tóm tắt</b><p class="mt-1 text-slate-300 leading-relaxed">${escHtml(analysis.summary || '')}</p></div>
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-3"><div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><b class="text-emerald-300">Phát hiện / giả thuyết</b><ul class="mt-1 text-slate-300 space-y-1">${list(analysis.findings)}</ul></div><div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><b class="text-indigo-300">Hành động đề xuất</b><ul class="mt-1 text-slate-300 space-y-1">${list(analysis.actions)}</ul></div></div>
-    <div class="p-3 rounded-xl bg-slate-950 border border-amber-500/20"><b class="text-amber-300">Dữ liệu còn thiếu</b><ul class="mt-1 text-slate-300 space-y-1">${list(analysis.data_gaps)}</ul><p class="mt-2 text-slate-500">Độ tin cậy: ${escHtml(analysis.confidence || 'Chưa đủ dữ liệu')} · ${escHtml(data.cache_hit ? 'Kết quả cache, không gọi API.' : 'Đã gọi DeepSeek theo yêu cầu.')}</p></div>`;
+  const evidence = new Map((data.evidence || []).map(item => [item.id, item]));
+  const evidenceAnchor = id => 'deepseek-evidence-' + id.replace(/[^a-zA-Z0-9_-]/g, '-');
+  const findings = (analysis.findings || []).map(value => {
+    const item = typeof value === 'object' && value ? value : { text: String(value), kind: 'hypothesis', evidence_ids: [] };
+    const refs = (item.evidence_ids || []).filter(id => evidence.has(id));
+    return `<li class="p-2 border-b border-slate-800"><span class="${item.kind === 'observation' ? 'text-emerald-300' : 'text-amber-300'}">${item.kind === 'observation' ? 'Nhận định có dẫn chứng' : 'Giả thuyết cần kiểm chứng'}</span><p>${escHtml(item.text || '')}</p><div class="flex gap-2 flex-wrap mt-1">${refs.map(id => `<a class="text-cyan-300 underline" href="#${evidenceAnchor(id)}">${escHtml(id)}</a>`).join('') || '<span class="text-slate-500">Chưa có dẫn chứng cụ thể</span>'}</div></li>`;
+  }).join('');
+  const coverage = (data.history_coverage || []).map(window => `${window.days_observed}/${window.days} ngày có snapshot`).join(' · ');
+  const sourceList = [...evidence.values()].map(item => `<details id="${evidenceAnchor(item.id)}" class="p-2 rounded bg-slate-900"><summary class="cursor-pointer text-cyan-300">${escHtml(item.id)} · ${escHtml(item.date || '')}${item.data?.rank != null ? ' · #' + Number(item.data.rank) : ''}</summary><pre class="whitespace-pre-wrap text-slate-300 mt-2">${escHtml(JSON.stringify(item.data, null, 2))}</pre>${/^https?:\/\//i.test(item.source_url || '') ? `<a class="text-indigo-300 underline" href="${escHtml(item.source_url)}" target="_blank" rel="noopener noreferrer">Mở nguồn gốc</a>` : '<p class="text-slate-500">Dữ liệu đã lưu chưa có URL nguồn.</p>'}</details>`).join('');
+  result.innerHTML = `<div class="p-3 rounded-xl bg-slate-950 border border-cyan-500/20"><b class="text-cyan-300">Tóm tắt</b><p class="mt-1 text-slate-300 leading-relaxed">${escHtml(analysis.summary || '')}</p><p class="mt-2 text-slate-400">${escHtml(data.period ? `${data.period.start} → ${data.period.end}` : '')} · ${escHtml(coverage)}</p></div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3"><div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><b class="text-emerald-300">Phát hiện / giả thuyết</b><ul class="mt-1 text-slate-300 space-y-1">${findings || '<li>Chưa có nhận định.</li>'}</ul></div><div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><b class="text-indigo-300">Hành động đề xuất</b><ul class="mt-1 text-slate-300 space-y-1">${list(analysis.actions)}</ul></div></div>
+    <div class="p-3 rounded-xl bg-slate-950 border border-amber-500/20"><b class="text-amber-300">Dữ liệu còn thiếu</b><ul class="mt-1 text-slate-300 space-y-1">${list(analysis.data_gaps)}</ul><p class="mt-2 text-slate-500">Độ tin cậy do AI tự đánh giá: ${escHtml(analysis.confidence || 'Chưa đủ dữ liệu')} · ${escHtml(data.from_history ? 'Bản đã lưu; không gọi API.' : (data.cache_hit ? 'Kết quả cache, không gọi API.' : 'Đã gọi DeepSeek theo yêu cầu.'))}</p><p class="text-slate-400 mt-1">Liên kết dẫn chứng giúp đối chiếu dữ liệu; nhận định AI và quan hệ nhân quả vẫn cần kiểm tra.</p></div>
+    <details class="p-3 rounded-xl bg-slate-950 border border-slate-800" open><summary class="font-bold cursor-pointer">Dữ liệu làm dẫn chứng (${evidence.size})</summary><div class="space-y-2 max-h-80 overflow-y-auto mt-2">${sourceList || '<p>Chưa có dẫn chứng trong kỳ đã chọn.</p>'}</div></details>`;
 }
 
 async function requestDeepSeekAnalysis(forceRefresh = false) {
   if (!currentActiveModalGameId || !currentActiveModalGame) return;
+  if (deepSeekRequestInFlight) { showToast('Đang có một yêu cầu DeepSeek.'); return; }
   await loadDeepSeekTopics();
+  if (deepSeekRequestInFlight) return;
+  const requestId = modalRequestId;
   const topic = document.getElementById('deepseekTopic')?.value;
   const button = document.getElementById('deepseekAnalyzeButton');
   const status = document.getElementById('deepseekAnalysisStatus');
   if (!topic) { showToast('Hãy chọn chủ đề cần phân tích.'); return; }
+  deepSeekRequestInFlight = true;
+  const refreshButton = document.getElementById('deepseekRefreshButton');
   if (button) button.disabled = true;
+  if (refreshButton) refreshButton.disabled = true;
   if (status) status.textContent = 'Đang gửi một request DeepSeek...';
   try {
     const response = await fetch('/api/deepseek/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ game_id: currentActiveModalGameId, topic, force_refresh: forceRefresh, ...Object.fromEntries(chartParams(currentActiveModalGame)) }) });
+      body: JSON.stringify({ game_id: currentActiveModalGameId, topic, days: Number(document.getElementById('deepseekDays').value), force_refresh: forceRefresh, ...Object.fromEntries(chartParams(currentActiveModalGame)) }) });
     const data = await response.json();
     if (!response.ok) throw new Error(data.message || 'DeepSeek không thể phân tích.');
+    if (requestId !== modalRequestId) return;
     renderDeepSeekResult(data);
-    if (status) status.textContent = data.cache_hit ? 'Đã dùng cache · không tốn thêm request' : 'Đã hoàn tất request';
+    if (status) status.textContent = data.status === 'success' ? (data.cache_hit ? 'Đã dùng cache · không tốn thêm request' : 'Đã hoàn tất request') : (data.message || 'Chưa phân tích được');
+    await loadDeepSeekHistory();
   } catch (error) {
+    if (requestId !== modalRequestId) return;
     if (status) status.textContent = error.message;
     const result = document.getElementById('deepseekAnalysisResult');
     result.classList.remove('hidden'); result.innerHTML = `<p class="text-rose-400">${escHtml(error.message)}</p>`;
-  } finally { if (button) button.disabled = false; }
+  } finally { deepSeekRequestInFlight = false; if (button) button.disabled = false; if (refreshButton) refreshButton.disabled = false; }
 }
 
 // Request AI Deconstruction

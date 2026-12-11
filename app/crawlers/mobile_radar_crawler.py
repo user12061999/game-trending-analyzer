@@ -13,7 +13,7 @@ from typing import List, Dict, Any, Optional
 from bs4 import BeautifulSoup
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from app.database.db import save_upcoming_games
+from app.database.db import save_upcoming_games, get_db_connection
 
 logger = logging.getLogger(__name__)
 
@@ -439,6 +439,13 @@ class MobileRadarCrawler:
         # 3. Save into SQLite
         save_upcoming_games(all_games)
         logger.info(f"Successfully synchronized {len(all_games)} upcoming mobile games to Radar database.")
+        conn = get_db_connection()
+        try:
+            conn.execute("INSERT INTO radar_refresh_runs(finished_at,total_games) VALUES (?,?)",
+                         (datetime.now().isoformat(timespec="seconds"), len(all_games)))
+            conn.commit()
+        finally:
+            conn.close()
 
         return {
             "total_games": len(all_games),

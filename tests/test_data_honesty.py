@@ -53,7 +53,7 @@ def test_radar_marks_sources_and_skips_past_curated(temp_db, monkeypatch):
         {"title": "Old Curated", "platform": "iOS / Android", "expected_release_date": past, "threat_level": "CRITICAL"},
     ]
     live = [{"title": "Live Preorder", "platform": "iOS", "expected_release_date": future, "hype_score": None,
-             "threat_level": "MEDIUM", "data_source": "app_store_live"}]
+             "threat_level": "MEDIUM", "data_source": "app_store_live", "store_url": "https://apps.apple.com/us/app/id123"}]
     crawler = radar_mod.MobileRadarCrawler()
     crawler.curated_games = curated
     monkeypatch.setattr(crawler, "crawl_app_store_preorders", lambda countries=None: live)
@@ -65,7 +65,8 @@ def test_radar_marks_sources_and_skips_past_curated(temp_db, monkeypatch):
     assert games["Future Curated"]["is_verified"] is False
     assert games["Live Preorder"]["is_verified"] is True
     assert games["Live Preorder"]["hype_score"] is None
-    assert games["Future Curated"]["countdown_days"] == 40
+    assert games["Future Curated"]["countdown_days"] is None
+    assert games["Live Preorder"]["countdown_days"] == 40
     assert db.get_radar_threat_stats()["curated_count"] == 1
 
 
@@ -92,7 +93,8 @@ def test_radar_rejects_invalid_dates_and_deduplicates_regional_live_results(temp
     assert result["curated_skipped_invalid"] == 1
     assert result["live_skipped_duplicates"] == 2
     assert result["total_games"] == 2
-    assert all(game["countdown_days"] == 10 for game in games)
+    assert games[0]["countdown_days"] is None
+    assert games[1]["countdown_days"] == 10
 
 
 def test_released_games_hidden_from_radar(temp_db):

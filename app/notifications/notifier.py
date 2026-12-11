@@ -37,6 +37,7 @@ DEFAULT_CONFIG = {
     "sustained_min_gain": 10,
     # Crawl / data-source failure alerts
     "enable_health_alerts": True,
+    "enable_watchlist_alerts": False,
     # Weekly genre trend digest (0 = Monday ... 6 = Sunday)
     "enable_weekly_digest": True,
     "weekly_digest_weekday": 0
@@ -323,19 +324,28 @@ class AlertNotifier:
             return False
 
         color = 0xEF4444 if threat == "CRITICAL" else 0xF59E0B
-        threat_emoji = "🔴 CỰC KỲ NGUY HIỂM" if threat == "CRITICAL" else "🟠 NGUY HIỂM CAO"
+        threat_emoji = "Biên tập: cạnh tranh rất cao" if threat == "CRITICAL" else "Biên tập: cạnh tranh cao"
 
-        curated = game.get("data_source", "curated") == "curated"
-        source_note = ("⚠️ Nguồn: danh sách nhập thủ công, ngày ra mắt / lượt đăng ký chưa được xác minh."
-                       if curated else "Nguồn: App Store (crawl tự động).")
+        verified = game.get("is_verified", False)
+        source_note = ("Nguồn: App Store ghi nhận." if game.get("data_source") == "app_store_live" else "Nguồn: thông tin do người dùng biên tập.")
+        source_note += " Đã xác minh nguồn phát hành." if verified else " Ngày phát hành chưa xác minh."
+        source_note += " Đánh giá cạnh tranh và khuyến nghị chưa được kiểm chứng."
+        if game.get("source_url"):
+            source_note += " " + game["source_url"]
+        release = game.get("expected_release_date") or "Chưa công bố"
+        countdown = game.get("countdown_days")
+        release_note = f"{release} · còn {countdown} ngày" if verified and countdown is not None else f"{release} · không có countdown xác minh"
+        if game.get("status") in ("POSTPONED", "CANCELLED", "RELEASED"):
+            release_note = {"POSTPONED": "Đã hoãn", "CANCELLED": "Đã hủy", "RELEASED": "Đã ra mắt"}[game["status"]]
+        prereg = game.get("pre_reg_count") or "Chưa có số liệu xác minh"
         title = f"🎯 RADAR MOBILE: {game.get('title')} [{threat_emoji}]"
         desc = (
             f"**Cảnh báo đối thủ Mobile sắp ra mắt:**\n"
             f"• Tựa game: **{game.get('title')}**\n"
             f"• NPH / Studio: **{game.get('publisher', game.get('developer', 'N/A'))}**\n"
             f"• Thể loại: **{game.get('genre', 'N/A')}**\n"
-            f"• Dự kiến phát hành: **{game.get('expected_release_date')}** (Còn {game.get('countdown_days')} ngày)\n"
-            f"• Đăng ký trước: **{game.get('pre_reg_count')}**\n\n"
+            f"• Dự kiến phát hành: **{release_note}**\n"
+            f"• Đăng ký trước: **{prereg}**\n\n"
             f"⚠️ **Khuyến nghị cho Studio:** {game.get('tactical_advice')}\n\n"
             f"_{source_note}_"
         )
@@ -353,12 +363,12 @@ class AlertNotifier:
         telegram_ok = False
         if config.get("telegram_bot_token") and config.get("telegram_chat_id"):
             tg_text = (
-                f"🎯 <b>RADAR MOBILE: CẢNH BÁO BOM TẤN SẮP RA MẮT</b>\n\n"
+                f"🎯 <b>RADAR MOBILE: THÔNG TIN THEO DÕI PHÁT HÀNH</b>\n\n"
                 f"Tựa game: <b>{_e(game.get('title'))}</b> [{threat_emoji}]\n"
                 f"• NPH / Studio: <b>{_e(game.get('publisher', game.get('developer', 'N/A')))}</b>\n"
                 f"• Thể loại: <code>{_e(game.get('genre', 'N/A'))}</code>\n"
-                f"• Ngày ra mắt: <b>{game.get('expected_release_date')}</b> (Còn {game.get('countdown_days')} ngày)\n"
-                f"• Lượng Đăng Ký Trước: <b>{game.get('pre_reg_count')}</b>\n\n"
+                f"• Ngày ra mắt: <b>{_e(release_note)}</b>\n"
+                f"• Lượng Đăng Ký Trước: <b>{_e(prereg)}</b>\n\n"
                 f"💡 <i>Khuyến nghị: {_e(game.get('tactical_advice'))}</i>\n\n"
                 f"<i>{_e(source_note)}</i>\n"
                 f"👉 <a href='{DASHBOARD_URL}'>Xem chi tiết trên Radar Dashboard</a>"

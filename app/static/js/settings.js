@@ -15,6 +15,7 @@ async function loadAlertSettings() {
     document.getElementById('alertSustainedGain').value = data.sustained_min_gain || 10;
     document.getElementById('alertSustainedWindow').value = data.sustained_window_days || 7;
     document.getElementById('alertEnableHealth').checked = data.enable_health_alerts !== false;
+    document.getElementById('alertEnableWatchlist').checked = data.enable_watchlist_alerts === true;
     document.getElementById('alertEnableWeekly').checked = data.enable_weekly_digest !== false;
     document.getElementById('alertWeeklyDay').value = String(data.weekly_digest_weekday ?? 0);
     loadAlertHistory();
@@ -81,6 +82,7 @@ async function saveAlertSettings() {
     sustained_min_gain: parseInt(document.getElementById('alertSustainedGain').value) || 10,
     sustained_window_days: parseInt(document.getElementById('alertSustainedWindow').value) || 7,
     enable_health_alerts: document.getElementById('alertEnableHealth').checked,
+    enable_watchlist_alerts: document.getElementById('alertEnableWatchlist').checked,
     enable_weekly_digest: document.getElementById('alertEnableWeekly').checked,
     weekly_digest_weekday: parseInt(document.getElementById('alertWeeklyDay').value) || 0
   };
@@ -99,7 +101,7 @@ async function saveAlertSettings() {
 
 const ALERT_TYPE_LABELS = {
   daily_digest: '📊 Bản tin ngày', weekly_digest: '🗓️ Bản tin tuần', breakout: '🚀 Breakout',
-  sustained: '📈 Bứt phá bền vững', health: '⚠️ Crawl lỗi'
+  sustained: '📈 Bứt phá bền vững', health: '⚠️ Crawl lỗi', watchlist: '🔔 Watchlist'
 };
 
 async function loadAlertHistory() {

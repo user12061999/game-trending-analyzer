@@ -42,7 +42,7 @@ async def lifespan(app: FastAPI):
     crawl_service.start_schedule(scheduled_morning_digest_job)
     # If the machine was off at the scheduled time (or DB is empty), crawl now in background
     if crawl_service.catch_up_if_needed():
-        print("[Startup] No snapshot for today yet - running catch-up crawl in background...")
+        print("[Startup] Daily sources incomplete - running source recovery in background...")
     yield
     crawl_service.shutdown()
 

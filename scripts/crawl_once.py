@@ -1,10 +1,9 @@
 """Run one daily crawl without starting the web server, then exit.
 
 Used by the Windows scheduled task (see scripts/install_scheduled_tasks.ps1).
-Skips automatically if today's snapshot already exists (e.g. the web server
-already crawled), unless --force is given.
+Retries only incomplete daily sources, unless --force is given.
 
-Exit codes: 0 = crawled or skipped, 1 = crawl failed, 2 = another crawl is running.
+Exit codes: 0 = crawled or skipped, 1 = failed/incomplete crawl, 2 = another crawl is running.
 """
 
 import argparse
@@ -33,7 +32,7 @@ def setup_logging() -> Path:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Run one market crawl and exit.")
-    parser.add_argument("--force", action="store_true", help="Crawl even if today's snapshot already exists")
+    parser.add_argument("--force", action="store_true", help="Crawl all sources, including sources already complete today")
     parser.add_argument("--countries", help="Comma-separated country codes (default: CRAWL_COUNTRIES from .env)")
     args = parser.parse_args(argv)
 
@@ -60,7 +59,7 @@ def main(argv=None) -> int:
     last = service.last_run or {}
     if result is not None:
         log.info("Crawl finished: %s items (log: %s)", result.get("total_items", 0), log_file)
-        return 0
+        return 1 if result.get("status") == "partial" else 0
     if last.get("skipped"):
         log.info("Skipped: %s", last["skipped"])
         return 0

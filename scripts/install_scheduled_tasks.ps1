@@ -6,8 +6,8 @@
 .DESCRIPTION
   Creates two tasks for the current user (no admin rights needed):
     - "GameTrendAnalyzer - Daily Crawl": runs scripts\crawl_once.py at the crawl hour and again
-      12 hours later as a safety net. The script skips itself if today's data already exists,
-      so the second run (or a run while the web server already crawled) costs nothing.
+      12 hours later as a safety net. The script retries only incomplete sources for today,
+      preserving charts already collected successfully.
       "Start when available" makes Windows run a missed crawl as soon as the PC is on again.
     - "GameTrendAnalyzer - Weekly DB Backup": copies data\game_trends.db to data\backups\
       every Sunday and keeps the newest 8 copies.
@@ -68,7 +68,7 @@ $crawlTriggers = @(
 )
 Register-ScheduledTask -TaskName $CrawlTaskName -TaskPath $TaskFolder -Action $crawlAction `
     -Trigger $crawlTriggers -Settings $settings -Principal $principal -Force `
-    -Description "Crawl bảng xếp hạng game mỗi ngày (bỏ qua nếu hôm nay đã có dữ liệu). Log: data\logs\" | Out-Null
+    -Description "Crawl bảng xếp hạng game, chỉ chạy bù nguồn lỗi/thiếu trong ngày. Log: data\logs\" | Out-Null
 Write-Host "Installed: $CrawlTaskName (daily at $CrawlTime and $($crawlAt.AddHours(12).ToString('HH:mm')))"
 
 # --- Weekly backup ---

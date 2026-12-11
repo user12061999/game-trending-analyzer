@@ -12,6 +12,8 @@ so every alert is deduplicated through the alert_log table:
 
 import hashlib
 import logging
+import html
+from urllib.parse import urlparse
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional
 
@@ -85,6 +87,7 @@ class AlertEngine:
                 ("breakouts", self.send_breakout_alerts),
                 ("sustained", self.send_sustained_alerts),
                 ("weekly_digest", self.send_weekly_digest),
+                ("watchlist", self.send_watchlist_alerts),
             ]
         for name, fn in steps:
             try:
@@ -93,6 +96,97 @@ class AlertEngine:
                 logger.warning("Alert step %s failed: %s", name, e)
                 summary[name] = {"error": str(e)}
         return summary
+
+    @staticmethod
+    def _claim_watch_delivery(key):
+        now = datetime.now()
+        conn = get_db_connection()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT * FROM watch_alert_deliveries WHERE delivery_key=?", (key,)).fetchone()
+            if row and (row["status"] == "sent" or (row["lease_until"] and row["lease_until"] > now.isoformat())):
+                return False
+            conn.execute("""INSERT INTO watch_alert_deliveries(delivery_key,status,lease_until) VALUES (?,'sending',?)
+                ON CONFLICT(delivery_key) DO UPDATE SET status='sending',lease_until=excluded.lease_until""",
+                (key, (now + timedelta(minutes=2)).isoformat()))
+            conn.commit()
+            return True
+        finally:
+            conn.close()
+
+    @staticmethod
+    def _finish_watch_delivery(key, success):
+        conn = get_db_connection()
+        try:
+            if success:
+                conn.execute("UPDATE watch_alert_deliveries SET status='sent',sent_at=?,lease_until=NULL WHERE delivery_key=?",
+                             (datetime.now().isoformat(), key))
+            else:
+                conn.execute("DELETE FROM watch_alert_deliveries WHERE delivery_key=? AND status='sending'", (key,))
+            conn.commit()
+        finally:
+            conn.close()
+
+    def send_watchlist_alerts(self, config, today=None):
+        if not config.get("enable_watchlist_alerts", False):
+            return {"skipped": "disabled"}
+        today = today or date.today()
+        conn = get_db_connection()
+        try:
+            changes = [dict(r) for r in conn.execute("""SELECT c.*,t.ranking_type FROM watch_changes c
+                JOIN watch_targets t ON c.target_id=t.id WHERE t.active=1 AND t.notify=1
+                AND substr(c.observed_at,1,10)=? AND CASE c.kind
+                    WHEN 'update' THEN t.track_updates WHEN 'price' THEN t.track_price
+                    WHEN 'rating' THEN t.track_rating ELSE t.track_rank END=1
+                ORDER BY c.id DESC LIMIT 200""", (today.isoformat(),))]
+        finally:
+            conn.close()
+        sent, attempted, seen = 0, 0, set()
+        for change in changes:
+            # A version/price change shared by Free/Grossing targets is one notification per market.
+            identity = [change[k] for k in ("game_id", "platform", "country", "kind", "before_value", "after_value")]
+            if change["kind"] in ("rank", "outside_top", "reentry"):
+                identity.append(change["ranking_type"])
+            identity.append(today.isoformat())
+            digest = hashlib.sha256(repr(identity).encode()).hexdigest()[:24]
+            if digest in seen:
+                continue
+            seen.add(digest)
+            if attempted >= MAX_ITEMS_PER_MESSAGE:
+                break
+            title = f"🔔 WATCHLIST: {change['title']}"
+            description = f"{change['platform']} / {change['country']} / {change['ranking_type']}\n{change['summary']}\nPhát hiện: {change['observed_at']}"
+            url = change["source_url"]
+            valid_url = urlparse(url).scheme in ("http", "https") and bool(urlparse(url).hostname)
+            telegram = f"<b>{_e(title)}</b>\n\n{_e(description)}"
+            if valid_url:
+                description += "\nNguồn: " + url
+                telegram += f'\n<a href="{html.escape(url, quote=True)}">Xem nguồn</a>'
+            event_attempted = False
+            for channel in ("discord", "telegram"):
+                if channel == "discord" and not config.get("discord_webhook_url"):
+                    continue
+                if channel == "telegram" and not (config.get("telegram_bot_token") and config.get("telegram_chat_id")):
+                    continue
+                key = f"watchlist:{digest}:{channel}"
+                if not self._claim_watch_delivery(key):
+                    continue
+                event_attempted = True
+                success = False
+                try:
+                    if channel == "discord":
+                        success = self.notifier.send_discord_message(webhook_url=config["discord_webhook_url"], title=title, description=description)
+                    else:
+                        success = self.notifier.send_telegram_message(config["telegram_bot_token"], config["telegram_chat_id"], telegram)
+                except Exception:
+                    logger.warning("Watchlist delivery failed for channel %s", channel)
+                finally:
+                    self._finish_watch_delivery(key, success)
+                if success:
+                    self.mark_sent(key, "watchlist", f"{change['title']}: {change['summary']} ({channel})")
+                    sent += 1
+            attempted += int(event_attempted)
+        return {"sent": sent, "events_attempted": attempted}
 
     # ------------------------------------------------------------------ health
     def check_health(self, config: Dict[str, Any], today: Optional[date] = None) -> Dict[str, Any]:

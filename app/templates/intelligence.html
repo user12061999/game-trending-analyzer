@@ -35,15 +35,31 @@
     </div>
     <div class="glass-card p-4 rounded-xl space-y-3">
       <div class="flex justify-between items-center gap-2"><h3 class="font-bold text-sm">Thay đổi của đối thủ trong 7 ngày</h3><label class="text-xs"><input id="intelUnread" type="checkbox"> Chưa đọc</label></div>
-      <p class="text-xs text-slate-400">Cảnh báo hiển thị trong dashboard. “Ngoài Top N” chỉ xác định khi có bảng đầy đủ và mới; nguồn lỗi/thiếu được ghi riêng.</p>
+      <p class="text-xs text-slate-400">Bật gửi Discord/Telegram tại Cài Đặt → Cảnh báo Watchlist và chọn “Gửi cảnh báo” cho từng mục tiêu. “Ngoài Top N” chỉ xác định khi có bảng đầy đủ và mới.</p>
       <div id="intelChanges" class="space-y-2 text-xs"></div>
     </div>
   </section>
 
   <section data-intel-panel="android" class="hidden space-y-4">
+    <form id="androidSourceForm" onsubmit="saveAndroidSource(event)" class="glass-card p-4 rounded-xl space-y-3 text-xs">
+      <h3 class="font-bold text-sm">Nguồn BXH Android tự động</h3>
+      <p class="text-slate-400">Kết nối feed CSV của nguồn bạn có quyền sử dụng. Mỗi lần yêu cầu nhận đúng một bảng/ngày với đầy đủ rank 1 → N. Nguồn này được ghi là BXH bên ngoài do bạn khai báo.</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <label>Tên nguồn<input name="source_name" maxlength="120" class="block w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"></label>
+        <label>Phạm vi Top N<input name="top_n" type="number" min="1" max="1000" value="50" required class="block w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"></label>
+        <label>URL feed CSV<input name="feed_url" type="url" maxlength="2000" placeholder="https://provider.example/charts?country={country}&type={ranking_type}&date={date}" class="block w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"></label>
+        <label>URL nguồn để đối chiếu<input name="source_url" type="url" maxlength="2000" class="block w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"></label>
+        <label>Bearer token (để trống để giữ token đã lưu)<input name="token" type="password" autocomplete="new-password" class="block w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2"></label>
+        <label>Thị trường<select name="countries" multiple size="4" class="block w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg p-2">{% for c in supported_countries %}{% if c.code != 'global' %}<option value="{{ c.code }}">{{ c.flag }} {{ c.name }}</option>{% endif %}{% endfor %}</select></label>
+      </div>
+      <p class="text-slate-400">URL hỗ trợ {country}, {ranking_type}, {date}. Các cột CSV giống file mẫu bên dưới. API trả JSON cần được chuyển sang định dạng này trước khi kết nối.</p>
+      <div class="flex flex-wrap gap-4"><label><input name="top_free" type="checkbox" checked> Top Free</label><label><input name="top_grossing" type="checkbox" checked> Top Grossing</label><label><input name="verified" type="checkbox"> Tôi xác nhận nguồn cung cấp BXH theo quốc gia</label><label><input name="enabled" type="checkbox"> Bật crawl tự động</label><label><input name="clear_token" type="checkbox"> Xóa token đã lưu</label></div>
+      <div class="flex flex-wrap gap-2"><button class="bg-indigo-600 rounded-lg px-3 py-2">Lưu kết nối nguồn</button><button type="button" onclick="retryAndroidSource()" class="bg-emerald-600 rounded-lg px-3 py-2">Crawl các bảng Android còn thiếu</button></div>
+      <p id="androidSourceStatus" class="text-amber-300" role="status"></p>
+    </form>
     <div class="glass-card p-4 rounded-xl space-y-3 text-xs">
       <h3 class="font-bold text-sm">Nhập BXH Android từ nguồn của bạn</h3>
-      <p class="text-slate-400">Dùng CSV xuất từ nguồn BXH mà bạn có quyền sử dụng. Nguồn do bạn xác nhận, ứng dụng chưa kiểm chứng độc lập. File nhập không ghi đè lịch sử tìm kiếm. Chưa kết nối API thương mại.</p>
+      <p class="text-slate-400">Dùng CSV xuất từ nguồn BXH mà bạn có quyền sử dụng. Nguồn do bạn xác nhận, ứng dụng chưa kiểm chứng độc lập. File nhập không ghi đè lịch sử tìm kiếm.</p>
       <a href="/api/intelligence/android/template" class="text-indigo-300 underline">Tải CSV mẫu</a>
       <form id="intelImportForm" class="space-y-3">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">

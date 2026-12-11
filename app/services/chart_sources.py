@@ -14,19 +14,21 @@ from app.database.db import get_db_connection, save_snapshot_batch
 
 
 def record_chart_run(records, platform, country, ranking_type, top_n, status="success", connection=None,
-                     source_name="crawler", source_url="", snapshot_date=None, content_hash=None, complete=None):
+                     source_name="crawler", source_url="", snapshot_date=None, content_hash=None, complete=None,
+                     error_message=None, config_hash=None):
     conn = connection or get_db_connection()
     ranks = sorted(r["rank"] for r in records)
     is_complete = bool(status == "success" and ranks == list(range(1, top_n + 1))) if complete is None else complete
     first = records[0] if records else {}
     conn.execute("""INSERT INTO chart_runs (platform,country,ranking_type,snapshot_date,collected_at,
-        rank_source,source_name,source_url,top_n,items_count,is_complete,status,content_hash)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(platform,country,ranking_type,snapshot_date,source_name)
+        rank_source,source_name,source_url,top_n,items_count,is_complete,status,content_hash,error_message,config_hash)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(platform,country,ranking_type,snapshot_date,source_name)
         DO UPDATE SET collected_at=excluded.collected_at,top_n=excluded.top_n,items_count=excluded.items_count,
-        is_complete=excluded.is_complete,status=excluded.status,source_url=excluded.source_url,content_hash=excluded.content_hash""",
+        is_complete=excluded.is_complete,status=excluded.status,source_url=excluded.source_url,content_hash=excluded.content_hash,
+        rank_source=excluded.rank_source,error_message=excluded.error_message,config_hash=excluded.config_hash""",
         (platform, country, ranking_type, snapshot_date or first.get("snapshot_date") or date.today().isoformat(),
-         datetime.now().isoformat(timespec="seconds"), first.get("rank_source", "unknown"), source_name,
-         source_url or first.get("source_url", ""), top_n, len(records), int(is_complete), status, content_hash))
+         datetime.now().isoformat(timespec="microseconds"), first.get("rank_source", "unknown"), source_name,
+         source_url or first.get("source_url", ""), top_n, len(records), int(is_complete), status, content_hash, error_message, config_hash))
     if connection is None:
         conn.commit()
         conn.close()
@@ -50,8 +52,9 @@ def chart_state(target, today=None):
             if run["snapshot_date"] != today.isoformat():
                 return {**base, "chart_status": "stale"}
             row = conn.execute("""SELECT rank,source_url FROM snapshots WHERE game_id=? AND platform=?
-                AND country=? AND ranking_type=? AND snapshot_date=? AND rank_source IN ('official_chart','external_chart')""",
-                (target["game_id"], platform, country, rtype, run["snapshot_date"])).fetchone()
+                AND country=? AND ranking_type=? AND snapshot_date=? AND rank_source IN ('official_chart','external_chart')
+                AND (?='' OR source_url=?)""",
+                (target["game_id"], platform, country, rtype, run["snapshot_date"], run["source_url"], run["source_url"])).fetchone()
             if row:
                 return {**base, "rank": row["rank"], "chart_status": "in_top", "chart_source_url": row["source_url"]}
             return {**base, "chart_status": "outside_top" if run["is_complete"] else "partial"}

@@ -80,6 +80,21 @@ def init_intelligence_schema(conn):
         );
         CREATE INDEX IF NOT EXISTS idx_deepseek_cache_game
             ON deepseek_analysis_cache(game_id, platform, country, topic, created_at);
+        CREATE TABLE IF NOT EXISTS deepseek_analysis_history (
+            id INTEGER PRIMARY KEY, cache_key TEXT NOT NULL, game_id TEXT NOT NULL,
+            platform TEXT NOT NULL, country TEXT NOT NULL, ranking_type TEXT NOT NULL,
+            topic TEXT NOT NULL, model TEXT NOT NULL, days INTEGER NOT NULL,
+            created_at TEXT NOT NULL, payload_json TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_deepseek_history_game
+            ON deepseek_analysis_history(game_id,platform,country,ranking_type,id);
+        CREATE TABLE IF NOT EXISTS watch_alert_deliveries (
+            delivery_key TEXT PRIMARY KEY, status TEXT NOT NULL, lease_until TEXT,
+            sent_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS radar_refresh_runs (
+            id INTEGER PRIMARY KEY, finished_at TEXT NOT NULL, total_games INTEGER NOT NULL
+        );
     """)
     columns = {r[1] for r in conn.execute("PRAGMA table_info(game_events)")}
     for name, declaration in (("event_key", "TEXT"), ("platform", "TEXT"), ("country", "TEXT"),
@@ -87,6 +102,20 @@ def init_intelligence_schema(conn):
         if name not in columns:
             conn.execute(f"ALTER TABLE game_events ADD COLUMN {name} {declaration}")
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_game_event_key ON game_events(event_key)")
+    additions = {
+        "chart_runs": (("error_message", "TEXT"), ("config_hash", "TEXT")),
+        "watch_targets": (("notify", "INTEGER NOT NULL DEFAULT 1"),),
+        "deepseek_analysis_cache": (("evidence_json", "TEXT NOT NULL DEFAULT '[]'"), ("days", "INTEGER NOT NULL DEFAULT 30")),
+        "upcoming_mobile_games": (("verification_status", "TEXT NOT NULL DEFAULT 'unverified'"),
+            ("source_url", "TEXT NOT NULL DEFAULT ''"), ("last_verified_at", "TEXT"),
+            ("verification_notes", "TEXT NOT NULL DEFAULT ''"), ("is_user_edited", "INTEGER NOT NULL DEFAULT 0"),
+            ("original_title", "TEXT"), ("original_platform", "TEXT")),
+    }
+    for table, declarations in additions.items():
+        existing = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        for name, declaration in declarations:
+            if name not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {declaration}")
     # Existing watchlist entries become active targets once; disabled targets stay disabled.
     conn.execute("""INSERT OR IGNORE INTO watch_targets
         (game_id,title,platform,country,ranking_type,created_at)

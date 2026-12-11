@@ -1,0 +1,25 @@
+<details id="radarEditorPanel" class="glass-card p-4 rounded-xl text-xs space-y-3">
+  <summary class="font-bold text-sm cursor-pointer text-indigo-300">Thêm game / xác minh thông tin phát hành</summary>
+  <p class="text-slate-400 mt-3">Lưu liên kết thông báo chính thức hoặc trang store và ngày bạn kiểm tra. Xác minh này áp dụng cho thông tin phát hành; ứng dụng không tự xác nhận lượt đăng ký hay mức độ phổ biến.</p>
+  <form id="radarEntryForm" onsubmit="saveRadarEntry(event)" class="space-y-3">
+    <input name="entry_id" type="hidden">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <label>Tên game<input name="title" required maxlength="200" class="block w-full bg-slate-900 border border-slate-700 rounded p-2 mt-1"></label>
+      <label>Studio<input name="developer" maxlength="200" class="block w-full bg-slate-900 border border-slate-700 rounded p-2 mt-1"></label>
+      <label>Nhà phát hành<input name="publisher" maxlength="200" class="block w-full bg-slate-900 border border-slate-700 rounded p-2 mt-1"></label>
+      <label>Nền tảng<select name="platform" class="block w-full bg-slate-900 border border-slate-700 rounded p-2 mt-1"><option>iOS / Android</option><option>iOS</option><option>Android</option><option>iOS / Android / PC</option></select></label>
+      <label>Khu vực<input name="regions" value="VN" required maxlength="200" placeholder="VN, US, JP" class="block w-full bg-slate-900 border border-slate-700 rounded p-2 mt-1"></label>
+      <label>Thể loại<input name="genre" maxlength="120" class="block w-full bg-slate-900 border border-slate-700 rounded p-2 mt-1"></label>
+      <label>Ngày phát hành dự kiến (có thể để trống)<input name="expected_release_date" type="date" class="block w-full bg-slate-900 border border-slate-700 rounded p-2 mt-1"></label>
+      <label>Trạng thái<select name="status" class="block w-full bg-slate-900 border border-slate-700 rounded p-2 mt-1"><option value="ANNOUNCED">Đã công bố</option><option value="PRE_REGISTRATION">Đăng ký trước</option><option value="CBT">Thử nghiệm</option><option value="POSTPONED">Đã hoãn</option><option value="RELEASED">Đã ra mắt</option><option value="CANCELLED">Đã hủy</option></select></label>
+      <label>Xác minh nguồn<select name="verification_status" class="block w-full bg-slate-900 border border-slate-700 rounded p-2 mt-1"><option value="unverified">Chưa xác minh</option><option value="verified">Tôi đã kiểm tra thông tin tại nguồn</option></select></label>
+      <label class="sm:col-span-2">URL nguồn thông báo<input name="source_url" type="url" maxlength="2000" placeholder="https://..." class="block w-full bg-slate-900 border border-slate-700 rounded p-2 mt-1"></label>
+      <label>Ngày kiểm tra<input name="last_verified_at" type="date" class="block w-full bg-slate-900 border border-slate-700 rounded p-2 mt-1"></label>
+      <label class="sm:col-span-2">Trang store / website game<input name="store_url" type="url" maxlength="2000" class="block w-full bg-slate-900 border border-slate-700 rounded p-2 mt-1"></label>
+      <label>URL ảnh game<input name="icon_url" type="url" maxlength="2000" class="block w-full bg-slate-900 border border-slate-700 rounded p-2 mt-1"></label>
+    </div>
+    <label class="block">Ghi chú nguồn / lý do hoãn<textarea name="verification_notes" maxlength="2000" class="block w-full bg-slate-900 border border-slate-700 rounded p-2 mt-1"></textarea></label>
+    <div class="flex gap-2"><button class="bg-indigo-600 rounded-lg px-3 py-2">Lưu thông tin Radar</button><button type="button" onclick="resetRadarEntry()" class="bg-slate-800 rounded-lg px-3 py-2">Tạo mục mới</button></div>
+    <p id="radarEntryMessage" class="text-amber-300" role="status"></p>
+  </form>
+</details>

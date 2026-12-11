@@ -149,7 +149,7 @@ async function loadIntelMonitor() {
       <p class="text-slate-400">${escHtml(metadata)} · ${escHtml(INTEL_CHART_STATUS[obs?.chart_status] || 'Chưa có BXH')}${obs?.rank != null ? ' #' + obs.rank : ''}${obs?.top_n ? ' (Top ' + obs.top_n + ')' : ''}</p>
       <p class="text-slate-300">Phiên bản: ${escHtml(obs?.version || 'N/A')} · Giá: ${obs?.price_amount != null ? escHtml(obs.price_amount + ' ' + (obs.currency || '')) : 'N/A'} · Rating: ${obs?.rating != null ? formatRating(obs.rating) : 'N/A'} · ${intelSafeLink(obs?.source_url)}</p>
       ${obs?.error ? `<p class="text-amber-300">${escHtml(obs.error)}</p>` : ''}
-      <div class="flex flex-wrap gap-3 items-center">${[['active', 'Bật theo dõi'], ['track_updates', 'Phiên bản'], ['track_price', 'Giá'], ['track_rating', 'Rating'], ['track_rank', 'Rank']].map(([key, label]) => `<label><input name="${key}" type="checkbox" ${t[key] ? 'checked' : ''}> ${label}</label>`).join('')}
+      <div class="flex flex-wrap gap-3 items-center">${[['active', 'Bật theo dõi'], ['track_updates', 'Phiên bản'], ['track_price', 'Giá'], ['track_rating', 'Rating'], ['track_rank', 'Rank'], ['notify', 'Gửi cảnh báo']].map(([key, label]) => `<label><input name="${key}" type="checkbox" ${t[key] ? 'checked' : ''}> ${label}</label>`).join('')}
       <label>Ngưỡng rank <input name="rank_threshold" type="number" min="1" max="100" value="${t.rank_threshold}" class="w-14 bg-slate-900 rounded p-1"></label>
       <button class="bg-indigo-600 rounded px-2 py-1">Lưu</button><button type="button" data-target-reviews="1" class="text-indigo-300 underline">Xem review</button></div></form>`;
   }).join('') || '<p class="text-slate-400">Chưa có mục tiêu. Nhập ID game ở trên hoặc thêm game từ bảng xếp hạng vào Watchlist.</p>';
@@ -162,7 +162,7 @@ async function saveIntelTarget(event) {
   event.preventDefault();
   const form = event.target;
   const payload = { rank_threshold: Number(form.elements.rank_threshold.value) };
-  for (const name of ['active', 'track_updates', 'track_price', 'track_rating', 'track_rank']) payload[name] = form.elements[name].checked;
+  for (const name of ['active', 'track_updates', 'track_price', 'track_rating', 'track_rank', 'notify']) payload[name] = form.elements[name].checked;
   try { await intelApi(`/targets/${form.dataset.targetId}`, intelJson('PUT', payload)); intelMessage('Đã lưu cấu hình theo dõi.'); await loadIntelMonitor(); }
   catch (error) { intelMessage(error.message); }
 }
@@ -209,8 +209,51 @@ async function commitIntelImport() {
   } catch (error) { intelMessage(error.message); invalidateIntelPreview(); }
 }
 async function loadIntelImports() {
+  await loadAndroidSource();
   const imports = await intelApi('/android/imports');
   document.getElementById('intelImports').innerHTML = imports.map(i => `<div class="p-2 bg-slate-950 rounded">${escHtml(i.imported_at)} · ${escHtml(i.source_name)} · ${i.rows_count} dòng · ${intelSafeLink(i.source_url)}</div>`).join('') || '<p class="text-slate-400">Chưa nhập BXH Android.</p>';
+}
+
+async function loadAndroidSource() {
+  const data = await intelApi('/android/source');
+  const form = document.getElementById('androidSourceForm');
+  for (const name of ['source_name', 'feed_url', 'source_url', 'top_n']) form.elements[name].value = data[name] ?? '';
+  for (const name of ['enabled', 'verified']) form.elements[name].checked = data[name] === true;
+  for (const kind of ['top_free', 'top_grossing']) form.elements[kind].checked = data.ranking_types.includes(kind);
+  [...form.elements.countries.options].forEach(option => { option.selected = data.countries.includes(option.value); });
+  form.elements.token.value = '';
+  form.elements.clear_token.checked = false;
+  document.getElementById('androidSourceStatus').textContent = `${data.enabled ? 'Đang bật' : 'Đang tắt'} · ${data.has_token ? 'Đã lưu token' : 'Không dùng token'} · Sau khi bật, nguồn được cập nhật theo lịch crawl và cơ chế chạy bù.`;
+}
+
+async function saveAndroidSource(event) {
+  event.preventDefault();
+  const form = event.target;
+  const payload = { source_name: form.elements.source_name.value.trim(), feed_url: form.elements.feed_url.value.trim(),
+    source_url: form.elements.source_url.value.trim(), top_n: Number(form.elements.top_n.value),
+    countries: [...form.elements.countries.selectedOptions].map(option => option.value),
+    ranking_types: ['top_free', 'top_grossing'].filter(kind => form.elements[kind].checked),
+    enabled: form.elements.enabled.checked, verified: form.elements.verified.checked };
+  if (form.elements.clear_token.checked) payload.token = '';
+  else if (form.elements.token.value.trim()) payload.token = form.elements.token.value.trim();
+  try {
+    await intelApi('/android/source', intelJson('PUT', payload));
+    await loadAndroidSource();
+    intelMessage('Đã lưu nguồn Android. Chọn crawl bảng còn thiếu để kiểm tra kết nối.');
+  } catch (error) { document.getElementById('androidSourceStatus').textContent = error.message; }
+}
+
+async function retryAndroidSource() {
+  try {
+    const status = await fetch('/api/crawl/status').then(response => response.json());
+    if (status.is_crawling) { intelMessage('Một tác vụ crawl đang chạy.'); return; }
+    const sources = (status.coverage?.sources || []).filter(source => source.source_name === 'android_feed' && source.status !== 'complete');
+    if (!sources.length) { intelMessage('Chưa bật nguồn Android hoặc các bảng hôm nay đã đủ dữ liệu.'); return; }
+    const response = await fetch('/api/crawl/retry?android_only=true', { method: 'POST' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || 'Không thể crawl nguồn Android.');
+    intelMessage(data.message + ' Xem kết quả tại Tín Hiệu Thị Trường → Sức Khỏe Dữ Liệu.');
+  } catch (error) { intelMessage(error.message); }
 }
 
 async function loadIntelReviews() {

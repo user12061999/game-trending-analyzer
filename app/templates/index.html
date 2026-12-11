@@ -410,6 +410,14 @@
           <span id="dataHealthBadge" class="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-800 text-slate-300">--</span>
         </div>
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3" id="dataHealthKpis"></div>
+        <div class="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
+          <div class="flex flex-wrap justify-between gap-2 text-xs">
+            <p id="crawlCoverageSummary" class="text-slate-300" role="status">Đang kiểm tra dữ liệu hôm nay...</p>
+            <button id="retryMissingCrawlButton" onclick="retryMissingCrawl(event)" class="px-3 py-1 rounded-lg bg-indigo-600 disabled:opacity-40">Crawl lại nguồn lỗi / thiếu</button>
+          </div>
+          <p class="text-[11px] text-slate-400">Nguồn thiếu được kiểm tra lại mỗi giờ khi server đang mở và ở lần chạy tác vụ Windows kế tiếp.</p>
+          <div id="crawlSourceCoverage" class="text-xs space-y-1" onclick="retryMissingCrawl(event)"></div>
+        </div>
         <div>
           <p class="text-[11px] text-slate-400 mb-1">Số bản ghi snapshot theo ngày (30 ngày) — ô xám là ngày không có dữ liệu</p>
           <div id="dataHealthCoverage" class="flex gap-[3px] items-end h-10"></div>
@@ -477,13 +485,13 @@
               <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
               TRINH SÁT THỊ TRƯỜNG MOBILE
             </span>
-            <span class="text-xs text-slate-400">iOS App Store & Google Play & TapTap</span>
+            <span class="text-xs text-slate-400">Nguồn store & thông báo phát hành có biên tập</span>
           </div>
           <h2 class="text-xl font-extrabold text-white tracking-tight flex items-center gap-2">
             🎯 Radar Game Mobile Sắp Ra Mắt & Đăng Ký Trước (Pre-Registration)
           </h2>
           <p class="text-xs text-slate-300 leading-relaxed">
-            Hệ thống cảnh báo sớm các siêu phẩm di động sắp đổ bộ. Giúp studio dự báo nguy cơ va chạm lịch phát hành, đánh giá mức độ đe dọa (Threat Matrix), và chủ động lên kịch bản LiveOps / ASO phòng thủ trước khi đối thủ thâu tóm người chơi.
+            Theo dõi game sắp ra mắt theo khu vực, trạng thái và nguồn xác minh. Countdown chỉ hiển thị khi ngày phát hành đã được kiểm tra; các đánh giá cạnh tranh là ý kiến tham khảo.
           </p>
         </div>
         <div class="flex items-center gap-3 w-full md:w-auto">
@@ -497,7 +505,7 @@
       <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="radarKpiCards">
         <div class="glass-card p-4 rounded-xl border border-slate-800">
           <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
-            <span>Tổng Game Đang Mở Pre-Reg</span>
+            <span>Game trong Radar sắp ra mắt</span>
             <i data-lucide="target" class="w-4 h-4 text-indigo-400"></i>
           </div>
           <div class="text-2xl font-black text-white" id="radarStatTotal">--</div>
@@ -506,11 +514,11 @@
 
         <div class="glass-card p-4 rounded-xl border border-rose-500/30 bg-rose-950/10">
           <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
-            <span class="text-rose-300 font-semibold">Đe Dọa Cực Nguy Hiểm</span>
+            <span class="text-rose-300 font-semibold">Đã Xác Minh Nguồn</span>
             <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-400"></i>
           </div>
           <div class="text-2xl font-black text-rose-400" id="radarStatCritical">--</div>
-          <p class="text-[11px] text-rose-300/60 mt-0.5">Bom tấn AAA từ NPH Top 1 (Garena, Tencent...)</p>
+          <p class="text-[11px] text-rose-300/60 mt-0.5">Có URL nguồn và ngày kiểm tra</p>
         </div>
 
         <div class="glass-card p-4 rounded-xl border border-amber-500/30 bg-amber-950/10">
@@ -519,7 +527,7 @@
             <i data-lucide="clock" class="w-4 h-4 text-amber-400"></i>
           </div>
           <div class="text-2xl font-black text-amber-400" id="radarStatImminent">--</div>
-          <p class="text-[11px] text-amber-300/60 mt-0.5">Cần né tránh lịch UA / Chạy liveops giữ người</p>
+          <p class="text-[11px] text-amber-300/60 mt-0.5">Chỉ tính ngày phát hành đã xác minh</p>
         </div>
 
         <div class="glass-card p-4 rounded-xl border border-slate-800">
@@ -531,6 +539,8 @@
           <p class="text-[11px] text-slate-500 mt-0.5">Thể loại có nhiều đối thủ ra mắt nhất</p>
         </div>
       </div>
+
+      {% include 'radar_editor.html' %}
 
       <!-- Filter & Search Toolbar -->
       <div class="glass-card p-4 rounded-xl flex items-center justify-between flex-wrap gap-3">
@@ -560,6 +570,8 @@
               <option value="MEDIUM" class="bg-slate-900">🟡 Trung Bình (Medium)</option>
             </select>
           </div>
+          <select id="radarFilterVerification" onchange="loadRadarUpcoming()" aria-label="Lọc nguồn xác minh" class="bg-slate-900 border border-slate-700 rounded p-2"><option value="all">Tất cả nguồn</option><option value="verified">Đã xác minh</option><option value="unverified">Chưa xác minh</option></select>
+          <label><input id="radarIncludeArchived" type="checkbox" onchange="loadRadarUpcoming()"> Cả game đã ra mắt / hủy</label>
         </div>
 
         <!-- Search Input -->
@@ -4015,6 +4027,10 @@
               <input type="checkbox" id="alertEnableHealth" class="rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-0">
               <span class="text-slate-300">Báo khi <b>crawl lỗi</b> hoặc dữ liệu một nguồn cũ quá 36 giờ (tối đa 1 lần/ngày)</span>
             </label>
+            <label class="flex items-center gap-2.5 cursor-pointer">
+              <input type="checkbox" id="alertEnableWatchlist" class="rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-0">
+              <span class="text-slate-300">Gửi <b>thay đổi Watchlist</b>: cập nhật, giá, rating, biến động rank theo cấu hình từng game. Chỉ gửi thay đổi phát hiện hôm nay; chống trùng riêng cho Discord và Telegram.</span>
+            </label>
             <label class="flex items-center gap-2.5 cursor-pointer flex-wrap">
               <input type="checkbox" id="alertEnableWeekly" class="rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-0">
               <span class="text-slate-300">Gửi <b>Bản tin xu hướng thể loại</b> hằng tuần vào</span>
@@ -4340,12 +4356,14 @@
         </div>
         <div class="flex flex-wrap gap-2 items-center">
           <select id="deepseekTopic" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white"></select>
+          <select id="deepseekDays" aria-label="Cửa sổ dữ liệu DeepSeek" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white"><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="90">90 ngày</option></select>
           <button id="deepseekAnalyzeButton" onclick="requestDeepSeekAnalysis()" class="px-3 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold flex items-center gap-1.5">
             <i data-lucide="send" class="w-3.5 h-3.5"></i> Phân tích chủ đề đã chọn
           </button>
-          <button onclick="requestDeepSeekAnalysis(true)" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">Gọi lại API</button>
+          <button id="deepseekRefreshButton" onclick="requestDeepSeekAnalysis(true)" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">Gọi lại API</button>
         </div>
         <div id="deepseekAnalysisResult" class="hidden space-y-3 text-xs"></div>
+        <div class="flex flex-wrap gap-2 text-xs"><select id="deepseekHistory" aria-label="Lịch sử phân tích DeepSeek" class="bg-slate-900 border border-slate-700 rounded-lg p-2"><option value="">Chưa có lịch sử</option></select><button onclick="loadDeepSeekHistoryEntry()" class="px-3 py-2 rounded-lg bg-slate-800">Xem bản đã lưu</button></div>
       </div>
 
       <!-- SUB-TAB 0: GAMEPLAY DECONSTRUCTION & CLONE BLUEPRINT 1:1 -->

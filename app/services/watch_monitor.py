@@ -130,6 +130,13 @@ def refresh_watchlist(client=None):
         result = {"status": "completed", "targets": results}
         from app.analytics.personal_brief import save_daily_brief
         save_daily_brief()
+        from app.notifications.notifier import AlertNotifier
+        from app.notifications.alert_engine import AlertEngine
+        notifier = AlertNotifier()
+        try:
+            result["alerts"] = AlertEngine(notifier).send_watchlist_alerts(notifier.get_config())
+        except Exception:
+            result["alerts"] = {"error": "Không gửi được cảnh báo Watchlist; có thể chạy kiểm tra lại."}
         return result
     except Exception as exc:
         result = {"status": "failed", "error": str(exc)[:300]}

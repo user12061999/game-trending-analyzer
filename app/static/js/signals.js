@@ -3,6 +3,7 @@
 // MARKET SIGNALS: data health, sustained breakouts, genre trends
 // ==========================================
 let genreTrendsChartInstance = null;
+let crawlCoverageTimer = null;
 
 
 async function loadMarketSignals() {
@@ -11,19 +12,51 @@ async function loadMarketSignals() {
   const windowDays = document.getElementById('signalsWindow')?.value || '7';
   const qs = `platform=${encodeURIComponent(platform)}&country=${encodeURIComponent(country)}`;
   try {
-    const [health, breakouts, genres] = await Promise.all([
+    const [health, breakouts, genres, crawl] = await Promise.all([
       fetch('/api/signals/data-health').then(r => r.json()),
       fetch(`/api/signals/sustained-breakouts?${qs}&window_days=${windowDays}`).then(r => r.json()),
-      fetch(`/api/signals/genre-trends?${qs}`).then(r => r.json())
+      fetch(`/api/signals/genre-trends?${qs}`).then(r => r.json()),
+      fetch('/api/crawl/status').then(r => r.json())
     ]);
     renderDataHealth(health);
     renderSustainedBreakouts(breakouts);
     renderGenreTrends(genres);
+    renderCrawlCoverage(crawl);
+    clearTimeout(crawlCoverageTimer);
+    if (crawl.is_crawling && currentTabId === 'signals') crawlCoverageTimer = setTimeout(loadMarketSignals, 5000);
   } catch (e) {
     console.error('Error loading market signals:', e);
     showToast('Không tải được tín hiệu thị trường');
   }
   lucide.createIcons();
+}
+
+function renderCrawlCoverage(data) {
+  const coverage = data.coverage || {};
+  document.getElementById('crawlCoverageSummary').textContent = `${coverage.date || ''}: ${coverage.complete || 0}/${coverage.expected || 0} nguồn đủ dữ liệu · ${coverage.pending || 0} nguồn cần cập nhật${data.is_crawling ? ' · Đang crawl...' : ''}`;
+  document.getElementById('retryMissingCrawlButton').disabled = data.is_crawling || !coverage.pending;
+  const labels = { missing: 'Chưa crawl', failed: 'Lỗi', partial: 'Chưa đủ Top N', complete: 'Đã thu thập' };
+  document.getElementById('crawlSourceCoverage').innerHTML = (coverage.sources || []).map(s => `<div class="flex flex-wrap gap-2 items-center justify-between border-b border-slate-800 py-1">
+    <span>${escHtml(s.platform)} / ${escHtml(s.country)} / ${escHtml(s.ranking_type)} · ${s.items_count}/${s.top_n} · <span class="${s.status === 'complete' ? 'text-emerald-300' : 'text-amber-300'}">${escHtml(labels[s.status] || s.status)}</span>${s.error ? ' · ' + escHtml(s.error) : ''}</span>
+    ${s.status !== 'complete' ? `<button data-source-key="${escHtml(s.key)}" ${data.is_crawling ? 'disabled' : ''} class="text-indigo-300 underline disabled:opacity-40">Thử lại nguồn này</button>` : ''}</div>`).join('');
+}
+
+async function retryMissingCrawl(event) {
+  const button = event.target.closest('button');
+  if (!button) return;
+  button.disabled = true;
+  let refreshed = false;
+  try {
+    const query = new URLSearchParams();
+    if (button.dataset.sourceKey) query.set('source_key', button.dataset.sourceKey);
+    const response = await fetch('/api/crawl/retry?' + query, { method: 'POST' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || 'Không thể crawl lại.');
+    showToast(data.message);
+    await loadMarketSignals();
+    refreshed = true;
+  } catch (error) { showToast(error.message); }
+  finally { if (!refreshed) button.disabled = false; }
 }
 
 function renderDataHealth(h) {

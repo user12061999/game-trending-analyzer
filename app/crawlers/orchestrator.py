@@ -93,19 +93,33 @@ class CrawlerOrchestrator:
                 conn.close()
         return records
 
-    def _save_batch(self, records: List[Dict[str, Any]], platform: str, country: str, ranking_type: str) -> int:
+    def _save_batch(self, records: List[Dict[str, Any]], platform: str, country: str, ranking_type: str,
+                    top_n=None, source_name="crawler", error_message=None, config_hash=None) -> int:
         """Computes deltas, saves and logs one chart. Empty results are logged as failures
         (crawlers swallow their own errors) so they surface in the data-health view."""
-        if not records:
-            log_crawl(platform, country, ranking_type, 0, "failed", "Crawler returned 0 records")
-            from app.services.chart_sources import record_chart_run
-            record_chart_run([], platform, country, ranking_type, 30 if platform == 'mobile_googleplay' else 50, status="failed")
-            return 0
-        processed = self.calculate_deltas(records)
-        save_snapshot_batch(processed)
-        log_crawl(platform, country, ranking_type, len(processed), "success")
         from app.services.chart_sources import record_chart_run
-        record_chart_run(processed, platform, country, ranking_type, 30 if platform == 'mobile_googleplay' else 50)
+        top_n = top_n or (30 if platform == 'mobile_googleplay' else 50)
+        if not records:
+            error_message = error_message or "Crawler returned 0 records"
+            log_crawl(platform, country, ranking_type, 0, "failed", error_message)
+            record_chart_run([], platform, country, ranking_type, top_n, status="failed",
+                             source_name=source_name, error_message=error_message, config_hash=config_hash)
+            return 0
+        conn = get_db_connection()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            processed = self.calculate_deltas(records, connection=conn)
+            # Only the latest non-empty observation represents this chart/day. Partial charts
+            # must not inherit unobserved games from an earlier run and imply false completeness.
+            conn.execute("DELETE FROM snapshots WHERE platform=? AND country=? AND ranking_type=? AND snapshot_date=?",
+                         (platform, country, ranking_type, processed[0]["snapshot_date"]))
+            save_snapshot_batch(processed, connection=conn)
+            record_chart_run(processed, platform, country, ranking_type, top_n, connection=conn,
+                             source_name=source_name, config_hash=config_hash)
+            conn.commit()
+        finally:
+            conn.close()
+        log_crawl(platform, country, ranking_type, len(processed), "success")
         return len(processed)
 
     def crawl_steam(self) -> int:
@@ -149,22 +163,60 @@ class CrawlerOrchestrator:
 
         return total
 
-    def run_full_crawl(self, countries: Optional[List[str]] = None) -> Dict[str, Any]:
-        """Triggers a full crawl for all platforms, updates mobile radar and saves to DB."""
-        steam_count = self.crawl_steam()
-        mobile_count = self.crawl_mobile(countries=countries)
+    def crawl_source(self, source):
+        platform, country, kind = (source[k] for k in ("platform", "country", "ranking_type"))
+        try:
+            if source["source_name"] == "android_feed":
+                from app.services.android_source import fetch_chart
+                records = fetch_chart(country, kind)
+            elif platform == "pc_steam":
+                fetch = self.steam_crawler.fetch_most_played if kind == "most_played" else self.steam_crawler.fetch_top_sellers
+                records = fetch(limit=source["top_n"])
+            elif platform == "mobile_appstore":
+                records = self.app_store_crawler.fetch_rankings(country=country, ranking_type=kind, limit=source["top_n"])
+            else:
+                records = self.google_play_crawler.fetch_rankings(country=country, ranking_type=kind, limit=source["top_n"])
+            return self._save_batch(records, platform, country, kind, source["top_n"], source["source_name"],
+                                    config_hash=source.get("config_hash"))
+        except Exception as exc:
+            # External feed URLs and bearer tokens must never appear in logs or API errors.
+            message = str(exc)[:500] if source["source_name"] == "android_feed" and isinstance(exc, ValueError) else "Không thu thập được nguồn dữ liệu."
+            return self._save_batch([], platform, country, kind, source["top_n"], source["source_name"], message,
+                                    config_hash=source.get("config_hash"))
+
+    def run_full_crawl(self, countries: Optional[List[str]] = None, sources=None) -> Dict[str, Any]:
+        """Collect explicitly selected sources, preserving every other chart."""
+        from app.services.crawl_coverage import expected_sources, daily_coverage
+        selected = expected_sources(countries) if sources is None else sources
+        steam_count = mobile_count = 0
+        for source in selected:
+            count = self.crawl_source(source)
+            if source["platform"] == "pc_steam":
+                steam_count += count
+            else:
+                mobile_count += count
         
         radar_result = {}
         try:
-            radar_result = self.mobile_radar_crawler.run_radar_update()
+            conn = get_db_connection()
+            try:
+                refreshed = conn.execute("SELECT 1 FROM radar_refresh_runs WHERE substr(finished_at,1,10)=? LIMIT 1",
+                                         (date.today().isoformat(),)).fetchone()
+            finally:
+                conn.close()
+            if not refreshed:
+                radar_result = self.mobile_radar_crawler.run_radar_update()
         except Exception as e:
             logger.error(f"Error running mobile radar crawl: {e}")
 
+        coverage = daily_coverage(countries)
         return {
-            "status": "success",
+            "status": "success" if coverage["all_complete"] else "partial",
             "timestamp": datetime.now().isoformat(),
             "steam_items_crawled": steam_count,
             "mobile_items_crawled": mobile_count,
             "upcoming_mobile_radar": radar_result,
-            "total_items": steam_count + mobile_count
+            "total_items": steam_count + mobile_count,
+            "coverage": coverage,
+            "sources_attempted": len(selected),
         }
