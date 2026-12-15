@@ -8,7 +8,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, HttpUrl
 
 from app.analytics.personal_brief import build_brief, get_preferences, save_preferences, save_daily_brief
 from app.analytics.review_trends import compare_reviews
@@ -19,6 +19,58 @@ from app.services.watch_monitor import monitor_status, refresh_watchlist
 from app.services.watch_targets import list_targets, upsert_target
 
 router = APIRouter(prefix="/api/intelligence")
+
+
+class ResearchNote(BaseModel):
+    topic: Literal['marketing', 'design']
+    observed_on: date
+    focus: str = Field(min_length=1, max_length=150, pattern=r'\S')
+    observation: str = Field(min_length=1, max_length=2000, pattern=r'\S')
+    source_url: Optional[HttpUrl] = None
+    hypothesis: str = Field(default='', max_length=1000)
+
+
+@router.get('/notes/{game_id}')
+def research_notes(game_id: str, platform: str, country: str, target_date: Optional[date] = None):
+    conn = get_db_connection()
+    try:
+        return [dict(row) for row in conn.execute('''SELECT * FROM game_research_notes
+            WHERE game_id=? AND platform=? AND country=? AND observed_on<=?
+            ORDER BY observed_on DESC, id DESC''',
+            (game_id, platform, country, (target_date or date.today()).isoformat()))]
+    finally:
+        conn.close()
+
+
+@router.post('/notes/{game_id}', status_code=201)
+def add_research_note(game_id: str, platform: str, country: str, payload: ResearchNote):
+    if payload.observed_on > date.today():
+        raise HTTPException(422, 'Ngày quan sát không được ở tương lai.')
+    scope = (game_id, platform, country)
+    conn = get_db_connection()
+    try:
+        if not conn.execute('SELECT 1 FROM snapshots WHERE game_id=? AND platform=? AND country=? LIMIT 1', scope).fetchone():
+            raise HTTPException(404, 'Chưa có game ở thị trường đã chọn.')
+        cursor = conn.execute('''INSERT INTO game_research_notes
+            (game_id,platform,country,observed_on,topic,focus,observation,source_url,hypothesis)
+            VALUES (?,?,?,?,?,?,?,?,?)''', (*scope, payload.observed_on.isoformat(), payload.topic,
+            payload.focus.strip(), payload.observation.strip(), str(payload.source_url or ''), payload.hypothesis.strip()))
+        conn.commit()
+        return {'id': cursor.lastrowid}
+    finally:
+        conn.close()
+
+
+@router.get('/prototype/{game_id}')
+def prototype(game_id: str, platform: str, country: str, ranking_type: str, target_date: Optional[date] = None):
+    from app.analytics.prototype_report import prototype_report
+    end = target_date or date.today()
+    if end > date.today():
+        raise HTTPException(422, 'Chọn ngày phân tích đến hôm nay.')
+    report = prototype_report(game_id, platform, country, ranking_type, end)
+    if not report:
+        raise HTTPException(404, 'Không có dữ liệu game trong 30 ngày ở bảng đã chọn.')
+    return report
 
 
 class TargetInput(BaseModel):

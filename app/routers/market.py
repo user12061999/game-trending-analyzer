@@ -34,10 +34,12 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
 # --- Web UI Route ---
 @router.get("/", response_class=HTMLResponse)
 async def home(request: Request):
+    from app.analytics.deepseek_analysis import topic_catalog
     latest_date = analyzer.get_latest_snapshot_date()
     return templates.TemplateResponse("index.html", {
         "request": request,
         "latest_date": latest_date,
+        "analysis_topics": topic_catalog(),
         "supported_countries": SUPPORTED_COUNTRIES,
         "platforms": PLATFORMS,
         "ranking_types": RANKING_TYPES
@@ -132,6 +134,8 @@ def get_game_screenshots_api(
     game_id: str,
     limit: int = Query(8, ge=1, le=20),
     refresh: bool = False,
+    platform: Optional[str] = None,
+    country: Optional[str] = None,
 ):
     """Fetches real store gameplay screenshots for a game (with SQLite cache)."""
     from app.crawlers.media_fetcher import fetch_game_screenshots
@@ -139,9 +143,13 @@ def get_game_screenshots_api(
     conn = get_db_connection()
     try:
         row = conn.execute(
-            "SELECT platform, country, store_url FROM snapshots WHERE game_id = ? ORDER BY snapshot_date DESC, id DESC LIMIT 1",
-            (game_id,),
+            """SELECT platform, country, store_url FROM snapshots WHERE game_id = ?
+               AND (? IS NULL OR platform=?) AND (? IS NULL OR country=?)
+               ORDER BY snapshot_date DESC, id DESC LIMIT 1""",
+            (game_id, platform, platform, country, country),
         ).fetchone()
+        if not row and (platform or country):
+            return {"screenshots": [], "note": "Chưa có ảnh cho thị trường này."}
         if not row:
             row = conn.execute(
                 "SELECT platform, country, store_url FROM watchlist WHERE game_id = ? LIMIT 1",
@@ -165,7 +173,8 @@ def get_game_screenshots_api(
 @router.get("/api/game/{game_id}")
 async def get_game_details_api(game_id: str, platform: Optional[str] = None, country: Optional[str] = None,
                                ranking_type: Optional[str] = None, days: int = Query(30, ge=1, le=365), target_date: Optional[date] = None):
-    details = analyzer.get_game_details(game_id, platform, country, ranking_type, days, target_date.isoformat() if target_date else None)
+    details = analyzer.get_game_details(game_id, platform, country, ranking_type, days,
+                                        target_date.isoformat() if target_date else None, include_estimates=False)
     if not details:
         return {"error": "Game not found"}
     return details

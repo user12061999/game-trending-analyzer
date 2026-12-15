@@ -316,13 +316,13 @@ class TrendAnalyzer:
             history.append(point)
         return history
 
-    def get_game_details(self, game_id: str, platform=None, country=None, ranking_type=None, days=30, target_date=None) -> Optional[Dict[str, Any]]:
+    def get_game_details(self, game_id: str, platform=None, country=None, ranking_type=None, days=30, target_date=None, *, include_estimates=True) -> Optional[Dict[str, Any]]:
         """Returns full detailed profile and analytics for a game."""
         latest = self._latest_chart_record(game_id, platform, country, ranking_type, target_date)
         if not latest:
             return None
 
-        latest_dict = self.enrich_record_with_estimates(latest)
+        latest_dict = self.enrich_record_with_estimates(latest) if include_estimates else public_snapshot(latest)
         latest_dict["is_in_watchlist"] = is_game_in_watchlist(game_id)
 
         # Get historical stats

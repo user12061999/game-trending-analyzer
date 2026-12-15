@@ -255,7 +255,7 @@ async function loadModalLiveOps(gameId, title) {
 let currentModalScreenshots = [];
 let currentLightboxIdx = 0;
 
-async function loadGameScreenshots(gameId) {
+async function loadGameScreenshots(gameId, game, requestId) {
   const strip = document.getElementById('modalScreenshotsStrip');
   const badge = document.getElementById('modalScreenshotsSourceBadge');
   if (!strip) return;
@@ -269,9 +269,10 @@ async function loadGameScreenshots(gameId) {
   `;
 
   try {
-    const res = await fetch(`/api/game/${encodeURIComponent(gameId)}/screenshots?limit=8`);
+    const params = new URLSearchParams({platform:game.platform, country:game.country, limit:8});
+    const res = await fetch(`/api/game/${encodeURIComponent(gameId)}/screenshots?${params}`);
     const data = await res.json();
-    if (currentActiveModalGameId !== gameId) return;
+    if (requestId !== modalRequestId) return;
 
     const shots = Array.isArray(data.screenshots) ? data.screenshots : [];
     currentModalScreenshots = shots;
@@ -292,7 +293,7 @@ async function loadGameScreenshots(gameId) {
     `).join('');
   } catch (err) {
     console.error('Error loading screenshots:', err);
-    if (currentActiveModalGameId !== gameId) return;
+    if (requestId !== modalRequestId) return;
     if (badge) badge.textContent = 'Lỗi tải ảnh';
     strip.innerHTML = '<p class="text-[11px] text-slate-500 py-2">Không tải được ảnh gameplay từ cửa hàng.</p>';
   }
@@ -329,23 +330,34 @@ window.addEventListener('keydown', (e) => {
 });
 
 async function openGameModal(gameId, chart = {}) {
-  const requestId = ++modalRequestId;
   if (!gameId || gameId === 'undefined' || gameId === 'null') {
     showToast('Không tìm thấy thông tin tựa game này.');
     return;
   }
+  const requestId = ++modalRequestId;
+  const params = chartParams(chart);
   currentActiveModalGameId = gameId;
+  currentActiveModalGame = null;
+  resetResearchNotes();
+  resetPlaytest();
   const modal = document.getElementById('gameDetailModal');
+  const profile = document.getElementById('modalGameProfile');
+  const loading = document.getElementById('modalGameLoading');
+  profile.hidden = true;
+  loading.hidden = false;
+  loading.textContent = 'Đang tải hồ sơ game…';
   modal.classList.remove('hidden');
-
+  modal.firstElementChild.scrollTop = 0;
+  document.getElementById('modalExperiments').open = false;
+  switchModalSubTab(null);
   document.getElementById('modalAiResultCard').classList.add('hidden');
-  loadGameScreenshots(gameId);
+  resetGameAnalysis();
 
   try {
-    const res = await fetch(`/api/game/${encodeURIComponent(gameId)}?${chartParams(chart)}`);
+    const res = await fetch(`/api/game/${encodeURIComponent(gameId)}?${params}`);
     const data = await res.json();
     if (requestId !== modalRequestId) return;
-    if (data.error) {
+    if (!res.ok || !data.game || String(data.game.game_id) !== String(gameId)) {
       showToast('Không tìm thấy thông tin tựa game này.');
       closeGameModal();
       return;
@@ -356,29 +368,29 @@ async function openGameModal(gameId, chart = {}) {
     const history = data.history || [];
 
     currentActiveModalGame = g;
+    modalAnalysisScope = {game_id:g.game_id, platform:g.platform, country:g.country,
+      ranking_type:g.ranking_type, target_date:params.get('target_date') || g.snapshot_date};
+    loadGameScreenshots(gameId, g, requestId);
+    setupResearchNotes(g);
+    document.getElementById('buildPlaytest').disabled = false;
     currentActiveModalGameTitle = g.title || '';
     currentActiveModalGamePlatform = g.platform || 'mobile';
-    currentActiveModalGameGenre = g.genre || 'Action';
+    currentActiveModalGameGenre = g.genre || '';
     currentActiveModalGameStoreUrl = g.store_url || '';
     currentActiveModalGameDesc = g.description || '';
     currentActiveModalHistory = history;
-    await loadDeepSeekTopics();
-    if (requestId !== modalRequestId) return;
-    const deepseekResult = document.getElementById('deepseekAnalysisResult');
-    const deepseekStatus = document.getElementById('deepseekAnalysisStatus');
-    if (deepseekResult) { deepseekResult.classList.add('hidden'); deepseekResult.replaceChildren(); }
-    if (deepseekStatus) deepseekStatus.textContent = '';
-    loadDeepSeekHistory().catch(error => console.error('Không tải được lịch sử DeepSeek:', error));
-    switchModalSubTab('overview');
+    document.getElementById('deepseekGameHeading').textContent = `DeepSeek · ${g.title}`;
 
     document.getElementById('modalGameTitle').innerText = g.title;
     document.getElementById('modalGameDeveloper').innerText = `Studio: ${g.developer || 'N/A'}`;
-    document.getElementById('modalGameIcon').src = g.icon_url || 'https://placehold.co/80x80/1e293b/white?text=Game';
-    document.getElementById('modalGameGenre').innerText = g.genre || 'Game';
-    document.getElementById('modalGamePrice').innerText = g.price || 'Free';
+    const icon = document.getElementById('modalGameIcon');
+    icon.hidden = !g.icon_url;
+    if (g.icon_url) icon.src = g.icon_url;
+    document.getElementById('modalGameGenre').innerText = g.genre || 'Chưa rõ thể loại';
+    document.getElementById('modalGamePrice').innerText = g.price || 'Chưa có giá';
     document.getElementById('modalGameScore').innerText = `⭐ ${formatRating(g.score)}`;
-    const calibrationLabel = {uncalibrated:'Chưa hiệu chỉnh', limited_calibration:'Ít điểm hiệu chỉnh', calibrated:'Đã hiệu chỉnh', platform_fallback:'Dùng hệ số thị trường khác cùng cửa hàng'}[g.calibration_status] || '';
-    document.getElementById('modalChartContext').textContent = `${g.platform} · ${g.country.toUpperCase()} · ${g.ranking_type} · ${g.rank_label}. ${g.estimate_note || ''} ${calibrationLabel}`;
+    document.getElementById('modalChartContext').textContent = `${g.platform} · ${g.country.toUpperCase()} · ${g.ranking_type} · ${g.rank_label} · Ghi nhận ${g.snapshot_date} · ${stats.days_tracked} ngày theo dõi`;
+    document.getElementById('modalGameStoreLink').classList.toggle('hidden', !g.store_url);
     document.getElementById('modalGameStoreLink').href = g.store_url || '#';
 
     isCurrentModalInWatchlist = !!g.is_in_watchlist;
@@ -395,14 +407,12 @@ async function openGameModal(gameId, chart = {}) {
     document.getElementById('modalStatBestRank').innerText = `#${stats.best_rank || g.rank}`;
     document.getElementById('modalStatAvgRank').innerText = `#${stats.avg_rank || g.rank}`;
     document.getElementById('modalStatPeakCCU').innerText = isPC 
-      ? `${(stats.peak_ccu || g.player_count || 0).toLocaleString()} CCU`
-      : (g.estimated_downloads || 'N/A');
+      ? (stats.peak_ccu == null ? 'N/A' : `${stats.peak_ccu.toLocaleString()} CCU`)
+      : (g.installs_source === 'store_reported' && g.estimated_downloads || 'N/A');
 
-    if (document.getElementById('modalStatRevDaily')) document.getElementById('modalStatRevDaily').innerText = g.estimated_revenue_daily_formatted || 'N/A';
-    if (document.getElementById('modalStatRevMonthly')) document.getElementById('modalStatRevMonthly').innerText = g.estimated_revenue_monthly_formatted || 'N/A';
-    if (document.getElementById('modalStatDownloads')) document.getElementById('modalStatDownloads').innerText = g.estimated_downloads_formatted || g.estimated_downloads || 'N/A';
-
-    renderModalTrendChart(history, isPC);
+    loading.hidden = true;
+    profile.hidden = false;
+    if (typeof Chart !== 'undefined') renderModalTrendChart(history, isPC);
 
     const tbody = document.getElementById('modalHistoryTableBody');
     tbody.innerHTML = history.slice().reverse().map(h => {
@@ -422,11 +432,17 @@ async function openGameModal(gameId, chart = {}) {
 
     lucide.createIcons();
   } catch (err) {
+    if (requestId !== modalRequestId) return;
+    loading.textContent = 'Không tải được hồ sơ game. Hãy đóng và mở lại.';
     console.error("Error opening game modal:", err);
   }
 }
 
 function closeGameModal() {
+  modalRequestId++;
+  resetGameAnalysis();
+  resetResearchNotes();
+  resetPlaytest();
   closeScreenshotLightbox();
   document.getElementById('gameDetailModal').classList.add('hidden');
   if (typeof pausePrototypeGame === 'function') {
@@ -438,8 +454,35 @@ function toggleAiCard() {
   document.getElementById('modalAiResultCard').classList.toggle('hidden');
 }
 
-let deepSeekTopicsLoaded = false;
-let deepSeekRequestInFlight = false;
+let modalAnalysisScope = null;
+let analysisVersion = 0;
+
+function setAnalysisBusy(busy) {
+  for (const id of ['deepseekAnalyzeButton','deepseekTopic','deepseekDays']) {
+    document.getElementById(id).disabled = busy;
+  }
+}
+
+function clearGameAnalysis() {
+  analysisVersion++;
+  setAnalysisBusy(false);
+  const result = document.getElementById('deepseekAnalysisResult');
+  result.classList.add('hidden');
+  result.replaceChildren();
+  document.getElementById('deepseekAnalysisStatus').textContent = '';
+}
+
+function resetGameAnalysis() {
+  modalAnalysisScope = null;
+  clearGameAnalysis();
+  document.getElementById('deepseekHistory').replaceChildren();
+  const archive = document.getElementById('deepseekArchive');
+  archive.open = false;
+  archive.ontoggle = () => {
+    if (archive.open) loadDeepSeekHistory().catch(error => showToast(error.message));
+  };
+  for (const id of ['deepseekTopic','deepseekDays']) document.getElementById(id).onchange = clearGameAnalysis;
+}
 
 async function loadDeepSeekHistory() {
   if (!currentActiveModalGame) return;
@@ -450,33 +493,24 @@ async function loadDeepSeekHistory() {
   if (!response.ok) throw new Error('Không tải được lịch sử phân tích.');
   const items = await response.json();
   if (requestId !== modalRequestId) return;
-  document.getElementById('deepseekHistory').replaceChildren(new Option('Chọn bản phân tích đã lưu', ''),
+  document.getElementById('deepseekHistory').replaceChildren(new Option(items.length ? 'Chọn bản phân tích đã lưu' : 'Chưa có bản đã lưu', ''),
     ...items.map(item => new Option(`${item.created_at} · ${item.topic} · ${item.days} ngày · ${item.model}`, item.id)));
 }
 
 async function loadDeepSeekHistoryEntry() {
+  if (document.getElementById('deepseekAnalyzeButton').disabled) return;
   const id = document.getElementById('deepseekHistory').value;
   if (!id) { showToast('Chọn bản phân tích đã lưu.'); return; }
-  const requestId = modalRequestId;
+  clearGameAnalysis();
+  const version = analysisVersion;
   try {
     const response = await fetch('/api/deepseek/history/' + encodeURIComponent(id));
     const data = await response.json();
     if (!response.ok) throw new Error(data.message || 'Không mở được bản phân tích.');
-    if (requestId !== modalRequestId) return;
+    if (version !== analysisVersion) return;
     renderDeepSeekResult(data);
     document.getElementById('deepseekAnalysisStatus').textContent = 'Đang xem bản đã lưu · không gọi API';
-  } catch (error) { showToast(error.message); }
-}
-
-async function loadDeepSeekTopics() {
-  const select = document.getElementById('deepseekTopic');
-  if (!select || deepSeekTopicsLoaded) return;
-  try {
-    const response = await fetch('/api/deepseek/topics');
-    const data = await response.json();
-    select.replaceChildren(...(data.topics || []).map(topic => new Option(topic.label, topic.id)));
-    deepSeekTopicsLoaded = true;
-  } catch (error) { console.error('Không tải được chủ đề DeepSeek:', error); }
+  } catch (error) { if (version === analysisVersion) showToast(error.message); }
 }
 
 function renderDeepSeekResult(data) {
@@ -504,36 +538,31 @@ function renderDeepSeekResult(data) {
     <details class="p-3 rounded-xl bg-slate-950 border border-slate-800" open><summary class="font-bold cursor-pointer">Dữ liệu làm dẫn chứng (${evidence.size})</summary><div class="space-y-2 max-h-80 overflow-y-auto mt-2">${sourceList || '<p>Chưa có dẫn chứng trong kỳ đã chọn.</p>'}</div></details>`;
 }
 
-async function requestDeepSeekAnalysis(forceRefresh = false) {
-  if (!currentActiveModalGameId || !currentActiveModalGame) return;
-  if (deepSeekRequestInFlight) { showToast('Đang có một yêu cầu DeepSeek.'); return; }
-  await loadDeepSeekTopics();
-  if (deepSeekRequestInFlight) return;
-  const requestId = modalRequestId;
+async function requestDeepSeekAnalysis() {
+  if (!modalAnalysisScope || document.getElementById('deepseekAnalyzeButton').disabled) return;
   const topic = document.getElementById('deepseekTopic')?.value;
-  const button = document.getElementById('deepseekAnalyzeButton');
   const status = document.getElementById('deepseekAnalysisStatus');
   if (!topic) { showToast('Hãy chọn chủ đề cần phân tích.'); return; }
-  deepSeekRequestInFlight = true;
-  const refreshButton = document.getElementById('deepseekRefreshButton');
-  if (button) button.disabled = true;
-  if (refreshButton) refreshButton.disabled = true;
-  if (status) status.textContent = 'Đang gửi một request DeepSeek...';
+  clearGameAnalysis();
+  const version = analysisVersion;
+  setAnalysisBusy(true);
+  status.textContent = `Đang phân tích ${currentActiveModalGameTitle}…`;
   try {
     const response = await fetch('/api/deepseek/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ game_id: currentActiveModalGameId, topic, days: Number(document.getElementById('deepseekDays').value), force_refresh: forceRefresh, ...Object.fromEntries(chartParams(currentActiveModalGame)) }) });
+      body: JSON.stringify({ ...modalAnalysisScope, topic, days: Number(document.getElementById('deepseekDays').value), force_refresh: true }) });
     const data = await response.json();
     if (!response.ok) throw new Error(data.message || 'DeepSeek không thể phân tích.');
-    if (requestId !== modalRequestId) return;
+    if (version !== analysisVersion) return;
     renderDeepSeekResult(data);
-    if (status) status.textContent = data.status === 'success' ? (data.cache_hit ? 'Đã dùng cache · không tốn thêm request' : 'Đã hoàn tất request') : (data.message || 'Chưa phân tích được');
-    await loadDeepSeekHistory();
+    status.textContent = data.status === 'success' ? `Đã phân tích ${currentActiveModalGameTitle}` : '';
+    if (data.status === 'success' && document.getElementById('deepseekArchive').open) {
+      loadDeepSeekHistory().catch(error => showToast(error.message));
+    }
   } catch (error) {
-    if (requestId !== modalRequestId) return;
-    if (status) status.textContent = error.message;
-    const result = document.getElementById('deepseekAnalysisResult');
-    result.classList.remove('hidden'); result.innerHTML = `<p class="text-rose-400">${escHtml(error.message)}</p>`;
-  } finally { deepSeekRequestInFlight = false; if (button) button.disabled = false; if (refreshButton) refreshButton.disabled = false; }
+    if (version === analysisVersion) status.textContent = error.message;
+  } finally {
+    if (version === analysisVersion) setAnalysisBusy(false);
+  }
 }
 
 // Request AI Deconstruction

@@ -3,6 +3,14 @@
 
 def init_intelligence_schema(conn):
     conn.executescript("""
+        CREATE TABLE IF NOT EXISTS game_research_notes (
+            id INTEGER PRIMARY KEY, game_id TEXT NOT NULL, platform TEXT NOT NULL,
+            country TEXT NOT NULL, observed_on TEXT NOT NULL, topic TEXT NOT NULL,
+            focus TEXT NOT NULL, observation TEXT NOT NULL, source_url TEXT NOT NULL,
+            hypothesis TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_game_research_notes
+            ON game_research_notes(game_id, platform, country, observed_on DESC, id DESC);
         CREATE TABLE IF NOT EXISTS watch_targets (
             id INTEGER PRIMARY KEY, game_id TEXT NOT NULL, title TEXT NOT NULL,
             platform TEXT NOT NULL, country TEXT NOT NULL, ranking_type TEXT NOT NULL,

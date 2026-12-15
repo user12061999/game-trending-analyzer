@@ -49,6 +49,37 @@ def test_cdn_scripts_are_pinned():
         assert re.search(r"[@/]\d+\.\d+\.\d+", u), f"CDN URL without pinned version: {u}"
 
 
+def test_opening_game_returns_observations_and_only_explicit_analysis_calls_ai(insert, monkeypatch):
+    from app.main import app
+    from app.analytics import deepseek_analysis
+    from app.analytics.trend_analyzer import TrendAnalyzer
+    from app.crawlers import media_fetcher
+
+    insert([make_record('one', 2, days_ago(0), country='vn'), make_record('one', 12, days_ago(0)),
+            make_record('two', 7, days_ago(0))])
+    calls = []
+    def analyze(game, topic, *args, **kwargs):
+        calls.append((game['game_id'], game['country'], game['rank'], topic))
+        return {'status': 'success'}
+
+    def unexpected_estimate(*args):
+        raise AssertionError('The game profile should not run the revenue model')
+
+    monkeypatch.setattr(TrendAnalyzer, 'enrich_record_with_estimates', unexpected_estimate)
+    monkeypatch.setattr(deepseek_analysis, 'analyze', analyze)
+    monkeypatch.setattr(media_fetcher, '_fetch_appstore_screenshots', lambda game, country, url: [f'{game}-{country}'])
+    client = TestClient(app)
+    for game_id, country, rank in [('one', 'vn', 2), ('two', 'us', 7), ('one', 'us', 12), ('one', 'vn', 2)]:
+        scope = dict(platform='mobile_appstore', country=country, ranking_type='top_grossing')
+        path = f'/api/game/{game_id}'
+        profile = client.get(path, params=scope).json()
+        assert profile['game']['rank'] == rank and profile['history'][-1]['rank'] == rank
+        assert client.get(path + '/screenshots', params=scope).json()['screenshots'] == [f'{game_id}-{country}']
+    assert not calls
+    client.post('/api/deepseek/analyze', json={**scope, 'game_id': 'one', 'topic': 'market_position'})
+    assert calls == [('one', 'vn', 2, 'market_position')]
+
+
 def test_deepseek_research_controls_are_outside_hidden_modal_cards():
     from bs4 import BeautifulSoup
     from app.config import BASE_DIR

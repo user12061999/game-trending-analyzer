@@ -225,9 +225,11 @@ def fetch_game_screenshots(
     force_refresh: bool = False,
 ) -> Dict[str, Any]:
     """Returns real store gameplay screenshots for a game, cached in SQLite."""
+    cache_id = json.dumps([platform, country, game_id])
     if not force_refresh:
-        cached = _read_cache(game_id)
+        cached = _read_cache(cache_id)
         if cached:
+            cached['game_id'] = game_id
             cached["screenshots"] = cached["screenshots"][:limit]
             return cached
 
@@ -246,7 +248,7 @@ def fetch_game_screenshots(
         source = "Steam Store API"
 
     if screenshots:
-        _write_cache(game_id, platform or store, screenshots, source)
+        _write_cache(cache_id, platform or store, screenshots, source)
 
     return {
         "game_id": game_id,

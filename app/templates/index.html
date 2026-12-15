@@ -177,11 +177,11 @@
           </div>
           <div>
             <h4 class="font-bold text-white flex items-center gap-2">
-              Hồ Sơ Game, Dữ Liệu Theo Dõi & Giả Thuyết Thiết Kế
+              Hồ sơ game và lịch sử theo dõi
               <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 uppercase">TỨC THÌ</span>
             </h4>
             <p class="text-[11px] text-slate-300 mt-0.5">
-              Nhấp vào <strong class="text-emerald-400 font-semibold">tựa game</strong> để xem lịch sử và nguồn dữ liệu. Nội dung thiết kế do AI hoặc template đề xuất cần được kiểm chứng.
+              Nhấp vào <strong class="text-emerald-400 font-semibold">tựa game</strong> để xem dữ liệu. Chọn chủ đề và bấm Phân tích để gửi yêu cầu cho DeepSeek.
             </p>
           </div>
         </div>
@@ -196,7 +196,7 @@
             <i data-lucide="flame" class="w-5 h-5 text-orange-500"></i>
             Top Tăng Trưởng Đột Biến Trong Ngày (Rank Surge)
           </h2>
-          <span class="text-xs text-slate-400">Nhấp vào game để mở Trợ lý AI & Doanh thu ước tính</span>
+          <span class="text-xs text-slate-400">Nhấp vào game để xem hồ sơ</span>
         </div>
         <div id="overviewRisingContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div class="glass-card p-4 rounded-xl text-center text-slate-400 text-sm">Đang tải dữ liệu...</div>
@@ -4249,9 +4249,10 @@
         <i data-lucide="x" class="w-5 h-5"></i>
       </button>
 
-      <!-- Modal Header -->
-      <div class="flex items-start gap-4">
-        <img id="modalGameIcon" src="" class="w-16 h-16 rounded-xl object-cover bg-slate-800 border border-slate-700 shadow-md">
+      <p id="modalGameLoading" role="status" class="text-sm text-slate-300">Đang tải hồ sơ game…</p>
+      <div id="modalGameProfile" hidden class="space-y-5">
+      <div class="flex flex-wrap items-start gap-4 pr-8">
+        <img id="modalGameIcon" alt="" class="w-16 h-16 rounded-xl object-cover bg-slate-800 border border-slate-700 shadow-md">
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <h3 id="modalGameTitle" class="text-lg font-bold text-white truncate">--</h3>
@@ -4276,6 +4277,82 @@
         </div>
       </div>
 
+      <p id="modalChartContext" class="text-xs text-slate-300"></p>
+      <!-- Explicit DeepSeek topic analysis: never runs automatically -->
+      <div class="p-4 rounded-2xl bg-cyan-950/20 border border-cyan-500/30 space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h4 id="deepseekGameHeading" class="text-sm font-bold text-cyan-300"></h4>
+            <p class="text-xs text-slate-400 mt-1">Chỉ gọi API khi bạn bấm Phân tích. Kết quả được lưu theo từng game và thị trường.</p>
+          </div>
+          <span id="deepseekAnalysisStatus" class="text-[10px] text-slate-400"></span>
+        </div>
+        <div class="flex flex-wrap gap-2 items-center">
+          <select id="deepseekTopic" aria-label="Chủ đề phân tích" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white">{% for topic in analysis_topics %}<option value="{{ topic.id }}">{{ topic.label }}</option>{% endfor %}</select>
+          <select id="deepseekDays" aria-label="Cửa sổ dữ liệu DeepSeek" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white"><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="90">90 ngày</option></select>
+          <button id="deepseekAnalyzeButton" onclick="requestDeepSeekAnalysis()" class="px-3 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold flex items-center gap-1.5">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i> Phân tích
+          </button>
+        </div>
+        <div id="deepseekAnalysisResult" class="hidden space-y-3 text-xs"></div>
+        <details id="deepseekArchive" class="text-xs text-slate-400">
+          <summary class="cursor-pointer">Lịch sử phân tích đã lưu</summary>
+          <div class="flex flex-wrap gap-2 mt-2"><select id="deepseekHistory" aria-label="Lịch sử phân tích DeepSeek" class="max-w-full bg-slate-900 border border-slate-700 rounded-lg p-2"></select><button onclick="loadDeepSeekHistoryEntry()" class="px-3 py-2 rounded-lg bg-slate-800">Xem bản đã lưu</button></div>
+        </details>
+      </div>
+
+        <!-- Historical Rank Stats Row -->
+        <button onclick="closeGameModal(); openResearchGame(currentActiveModalGameId, currentActiveModalGameTitle)" class="px-3 py-2 rounded-lg bg-indigo-600 text-xs text-white">So sánh nhiều thị trường & mốc sự kiện</button>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <p class="text-[10px] text-slate-400 uppercase font-semibold">Vị trí gần nhất</p>
+            <h4 id="modalStatCurrentRank" class="text-lg font-bold text-indigo-400 mt-0.5">#--</h4>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <p class="text-[10px] text-slate-400 uppercase font-semibold">Vị trí tốt nhất</p>
+            <h4 id="modalStatBestRank" class="text-lg font-bold text-emerald-400 mt-0.5">#--</h4>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <p class="text-[10px] text-slate-400 uppercase font-semibold">Vị trí trung bình</p>
+            <h4 id="modalStatAvgRank" class="text-lg font-bold text-amber-400 mt-0.5">#--</h4>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <p class="text-[10px] text-slate-400 uppercase font-semibold">Đỉnh CCU / Tải Về</p>
+            <h4 id="modalStatPeakCCU" class="text-lg font-bold text-pink-400 mt-0.5">--</h4>
+          </div>
+        </div>
+
+        <!-- Rank Trendline Chart -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+              <i data-lucide="trending-up" class="w-4 h-4 text-indigo-400"></i>
+              Đường Cong Thứ Hạng Lịch Sử (Rank Trendline)
+            </h4>
+            <span class="text-[10px] text-slate-500">*Trục Y đảo ngược (Vị trí #1 ở trên đỉnh)</span>
+          </div>
+          <div class="h-56 bg-slate-950/80 p-3 rounded-xl border border-slate-800">
+            <canvas id="gameModalChart"></canvas>
+          </div>
+        </div>
+
+        <!-- History Table Snippet -->
+        <div>
+          <h4 class="text-xs font-bold text-slate-200 mb-2">Nhật Ký Các Ngày Gần Nhất</h4>
+          <div class="max-h-40 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950">
+            <table class="w-full text-left text-[11px]">
+              <thead class="bg-slate-900 text-slate-400 sticky top-0">
+                <tr>
+                  <th class="py-2 px-3">Ngày</th>
+                  <th class="py-2 px-3">Thứ Hạng</th>
+                  <th class="py-2 px-3">Người Chơi (CCU)</th>
+                  <th class="py-2 px-3">Biến Động</th>
+                </tr>
+              </thead>
+              <tbody id="modalHistoryTableBody" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </div>
       <!-- Gameplay Screenshots Gallery (Real Store Screenshots) -->
       <div id="modalScreenshotsSection" class="rounded-xl bg-slate-950/70 border border-slate-800/90 p-3 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
@@ -4294,6 +4371,34 @@
           <div class="h-28 w-48 rounded-lg bg-slate-800/70 animate-pulse shrink-0"></div>
         </div>
       </div>
+
+      <details id="gameResearchNotes" hidden class="rounded-2xl bg-slate-900 border border-slate-700 p-4 text-xs space-y-3">
+        <summary class="cursor-pointer font-bold text-sm text-cyan-200">Nhật ký Marketing & Game Design</summary>
+        <p class="text-slate-400" data-scope></p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3" data-history></div>
+        <form class="grid grid-cols-1 md:grid-cols-2 gap-3 text-slate-300">
+          <label>Chủ đề<select name="topic" class="block mt-1 w-full bg-slate-950 rounded-lg p-2"><option value="marketing">Marketing</option><option value="design">Game Design</option></select></label>
+          <label>Ngày quan sát<input required type="date" name="observed_on" class="block mt-1 w-full bg-slate-950 rounded-lg p-2"></label>
+          <label><span data-focus></span><input name="focus" required maxlength="150" class="block mt-1 w-full bg-slate-950 rounded-lg p-2"></label>
+          <label>Liên kết nguồn (nếu có)<input name="source_url" type="url" placeholder="https://…" class="block mt-1 w-full bg-slate-950 rounded-lg p-2"></label>
+          <label>Điều quan sát được<textarea name="observation" required maxlength="2000" rows="3" class="block mt-1 w-full bg-slate-950 rounded-lg p-2"></textarea></label>
+          <label>Giả thuyết cần kiểm chứng (tùy chọn)<textarea name="hypothesis" maxlength="1000" rows="3" placeholder="Điều gì cần thử trong bản chơi thử?" class="block mt-1 w-full bg-slate-950 rounded-lg p-2"></textarea></label>
+          <button class="rounded-lg bg-cyan-800 p-2 font-bold text-white disabled:opacity-50">Lưu quan sát mới</button>
+        </form>
+        <p role="status" class="text-amber-200"></p>
+      </details>
+
+      <details id="modalExperiments" class="space-y-4">
+        <summary class="text-xs text-slate-400 cursor-pointer">Công cụ thử nghiệm · Mẫu tham khảo và mô hình ước tính</summary>
+      <section class="rounded-2xl bg-indigo-950/40 border border-indigo-400/30 p-4 text-xs space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div><h4 class="text-sm font-bold text-indigo-200">Phòng thử gameplay</h4>
+            <p class="text-slate-400 mt-1">30 ngày dữ liệu · Mẫu chơi mới · Không cần API AI</p></div>
+          <button id="buildPlaytest" disabled onclick="buildPlaytest()" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold rounded-xl">Tạo bản chơi thử</button>
+        </div>
+        <p id="playtestStatus" role="status" class="text-amber-300"></p>
+        <div id="playtestOutput" hidden></div>
+      </section>
 
       <!-- Modal Sub-Tabs Navigation -->
       <div class="flex items-center gap-2 border-b border-slate-800 pb-2 text-xs font-semibold overflow-x-auto">
@@ -4345,29 +4450,8 @@
         </button>
       </div>
 
-      <!-- Explicit DeepSeek topic analysis: never runs automatically -->
-      <div class="p-4 rounded-2xl bg-cyan-950/20 border border-cyan-500/30 space-y-3">
-        <div class="flex items-center justify-between gap-2 flex-wrap">
-          <div>
-            <h4 class="text-sm font-bold text-cyan-300 flex items-center gap-2"><i data-lucide="brain-circuit" class="w-4 h-4"></i> DeepSeek Research theo chủ đề</h4>
-            <p class="text-[10px] text-slate-400 mt-1">Chỉ gửi request khi bạn bấm nút. Kết quả cùng dữ liệu đầu vào sẽ được cache.</p>
-          </div>
-          <span id="deepseekAnalysisStatus" class="text-[10px] text-slate-400"></span>
-        </div>
-        <div class="flex flex-wrap gap-2 items-center">
-          <select id="deepseekTopic" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white"></select>
-          <select id="deepseekDays" aria-label="Cửa sổ dữ liệu DeepSeek" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white"><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="90">90 ngày</option></select>
-          <button id="deepseekAnalyzeButton" onclick="requestDeepSeekAnalysis()" class="px-3 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold flex items-center gap-1.5">
-            <i data-lucide="send" class="w-3.5 h-3.5"></i> Phân tích chủ đề đã chọn
-          </button>
-          <button id="deepseekRefreshButton" onclick="requestDeepSeekAnalysis(true)" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">Gọi lại API</button>
-        </div>
-        <div id="deepseekAnalysisResult" class="hidden space-y-3 text-xs"></div>
-        <div class="flex flex-wrap gap-2 text-xs"><select id="deepseekHistory" aria-label="Lịch sử phân tích DeepSeek" class="bg-slate-900 border border-slate-700 rounded-lg p-2"><option value="">Chưa có lịch sử</option></select><button onclick="loadDeepSeekHistoryEntry()" class="px-3 py-2 rounded-lg bg-slate-800">Xem bản đã lưu</button></div>
-      </div>
-
       <!-- SUB-TAB 0: GAMEPLAY DECONSTRUCTION & CLONE BLUEPRINT 1:1 -->
-      <div id="modalSubTabContent-deconstruct" class="space-y-5">
+      <div id="modalSubTabContent-deconstruct" class="hidden space-y-5">
         <!-- Action Header -->
         <div class="glass-card p-4 rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-emerald-950/30 via-slate-900 to-slate-900 flex items-center justify-between flex-wrap gap-3">
           <div class="space-y-1">
@@ -4954,59 +5038,6 @@
           <div id="modalAiContent" class="space-y-4 text-xs leading-relaxed text-slate-300"></div>
         </div>
 
-        <!-- Historical Rank Stats Row -->
-        <p id="modalChartContext" class="text-xs text-amber-300"></p>
-        <button onclick="closeGameModal(); openResearchGame(currentActiveModalGameId, currentActiveModalGameTitle)" class="px-3 py-2 rounded-lg bg-indigo-600 text-xs text-white">So sánh nhiều thị trường & mốc sự kiện</button>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
-          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
-            <p class="text-[10px] text-slate-400 uppercase font-semibold">Rank Hiện Tại</p>
-            <h4 id="modalStatCurrentRank" class="text-lg font-bold text-indigo-400 mt-0.5">#--</h4>
-          </div>
-          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
-            <p class="text-[10px] text-slate-400 uppercase font-semibold">Kỷ Lục Rank Tốt Nhất</p>
-            <h4 id="modalStatBestRank" class="text-lg font-bold text-emerald-400 mt-0.5">#--</h4>
-          </div>
-          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
-            <p class="text-[10px] text-slate-400 uppercase font-semibold">Rank Trung Bình</p>
-            <h4 id="modalStatAvgRank" class="text-lg font-bold text-amber-400 mt-0.5">#--</h4>
-          </div>
-          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
-            <p class="text-[10px] text-slate-400 uppercase font-semibold">Đỉnh CCU / Tải Về</p>
-            <h4 id="modalStatPeakCCU" class="text-lg font-bold text-pink-400 mt-0.5">--</h4>
-          </div>
-        </div>
-
-        <!-- Rank Trendline Chart -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <h4 class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-              <i data-lucide="trending-up" class="w-4 h-4 text-indigo-400"></i>
-              Đường Cong Thứ Hạng Lịch Sử (Rank Trendline)
-            </h4>
-            <span class="text-[10px] text-slate-500">*Trục Y đảo ngược (Vị trí #1 ở trên đỉnh)</span>
-          </div>
-          <div class="h-56 bg-slate-950/80 p-3 rounded-xl border border-slate-800">
-            <canvas id="gameModalChart"></canvas>
-          </div>
-        </div>
-
-        <!-- History Table Snippet -->
-        <div>
-          <h4 class="text-xs font-bold text-slate-200 mb-2">Nhật Ký Các Ngày Gần Nhất</h4>
-          <div class="max-h-40 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950">
-            <table class="w-full text-left text-[11px]">
-              <thead class="bg-slate-900 text-slate-400 sticky top-0">
-                <tr>
-                  <th class="py-2 px-3">Ngày</th>
-                  <th class="py-2 px-3">Thứ Hạng</th>
-                  <th class="py-2 px-3">Người Chơi (CCU)</th>
-                  <th class="py-2 px-3">Biến Động</th>
-                </tr>
-              </thead>
-              <tbody id="modalHistoryTableBody" class="divide-y divide-slate-800"></tbody>
-            </table>
-          </div>
-        </div>
       </div>
 
       <!-- SUB-TAB 2: REVIEW SENTIMENT & CHURN MINER -->
@@ -5213,6 +5244,8 @@
           <p id="liveopsTacticalAdvice" class="text-xs text-slate-300 leading-relaxed">--</p>
         </div>
       </div>
+      </details>
+      </div>
     </div>
   </div>
 
@@ -5333,6 +5366,8 @@
   <script src="/static/js/core.js"></script>
   <script src="/static/js/signals.js"></script>
   <script src="/static/js/deconstruct.js"></script>
+  <script src="/static/js/playtest.js"></script>
+  <script src="/static/js/research-notes.js"></script>
   <script src="/static/js/market.js"></script>
   <script src="/static/js/watchlist-radar.js"></script>
   <script src="/static/js/game-modal.js"></script>

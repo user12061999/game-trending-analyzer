@@ -139,7 +139,8 @@ def analyze_with_deepseek(request: DeepSeekRequest):
     if not game_id or not topic:
         return JSONResponse(status_code=400, content={"status": "error", "message": "Cần chọn game và chủ đề phân tích."})
     details = analyzer.get_game_details(game_id, platform=payload.get("platform"), country=payload.get("country"),
-                                        ranking_type=payload.get("ranking_type"), target_date=payload.get("target_date"))
+                                        ranking_type=payload.get("ranking_type"), target_date=payload.get("target_date"),
+                                        include_estimates=False)
     if not details or not details.get("game"):
         return JSONResponse(status_code=404, content={"status": "error", "message": "Không tìm thấy dữ liệu tựa game."})
     try:
