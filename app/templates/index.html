@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Game Trend Radar - Phân Tích Thị Trường Game Mobile & PC</title>
+  <link rel="icon" type="image/svg+xml" href="/static/radar.svg">
   <!-- Tailwind CSS -->
   <!-- Pinned CDN versions. Tailwind's CDN sends no CORS headers, so it cannot use SRI. -->
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -169,26 +170,76 @@
 
     <!-- TAB 1: OVERVIEW -->
     <div id="tabContent-overview" class="space-y-6">
-      <!-- Universal Quick Game Deconstruct & Intelligence Hint Banner -->
-      <div class="glass-card p-3.5 rounded-xl border border-emerald-500/30 bg-gradient-to-r from-emerald-950/40 via-slate-900/90 to-indigo-950/40 flex items-center justify-between flex-wrap gap-3 text-xs shadow-lg">
-        <div class="flex items-center gap-2.5 text-slate-200">
-          <div class="p-2 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 animate-pulse">
-            <i data-lucide="gamepad-2" class="w-4 h-4"></i>
-          </div>
-          <div>
-            <h4 class="font-bold text-white flex items-center gap-2">
-              Hồ sơ game và lịch sử theo dõi
-              <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 uppercase">TỨC THÌ</span>
-            </h4>
-            <p class="text-[11px] text-slate-300 mt-0.5">
-              Nhấp vào <strong class="text-emerald-400 font-semibold">tựa game</strong> để xem dữ liệu. Chọn chủ đề và bấm Phân tích để gửi yêu cầu cho DeepSeek.
-            </p>
+      <section class="space-y-3" aria-labelledby="researchHeading">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="researchHeading" class="text-lg font-bold text-white">Game đáng nghiên cứu</h2>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <select id="pickCountry" aria-label="Thị trường nghiên cứu" onchange="loadResearchPicks();loadDesignRadar()" class="bg-slate-900 border border-slate-700 rounded-lg p-2">
+              <option value="">Mọi thị trường</option>
+              {% for c in supported_countries %}<option value="{{ c.code }}">{{ c.flag }} {{ c.name }}</option>{% endfor %}
+            </select>
+            <select id="pickMechanic" aria-label="Cơ chế chơi" onchange="loadResearchPicks()" class="bg-slate-900 border border-slate-700 rounded-lg p-2">
+              <option value="">Mọi cơ chế</option>
+              {% for name in mechanics %}<option>{{ name }}</option>{% endfor %}
+            </select>
+            <select id="pickSignal" aria-label="Tín hiệu nghiên cứu" onchange="loadResearchPicks()" class="bg-slate-900 border border-slate-700 rounded-lg p-2">
+              <option value="all">Tất cả tín hiệu</option>
+              <option value="early">Xu hướng sớm · Hạng 11–50</option>
+              <option value="multi">Tăng ở nhiều thị trường</option>
+              <option value="steady">Tăng ≥ 2 ngày liên tiếp</option><option value="surge">Tăng ≥ 5 bậc hôm nay</option><option value="entry">Vào lại hoặc mới vào Top 50</option>
+            </select>
           </div>
         </div>
-        <span class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 flex items-center gap-1.5">
-          <i data-lucide="mouse-pointer-click" class="w-3.5 h-3.5 text-emerald-400"></i> Click Vào Game Bất Kỳ Để Xem
-        </span>
-      </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+          <label>Ngân sách mỗi prototype (ngày công)
+            <input id="pickCapacity" type="number" min="1" max="3650" required value="5" class="ml-1 w-20 rounded-lg bg-slate-800 p-2 text-white">
+          </label>
+          <span class="text-slate-400">2 người × 3 ngày = 6 ngày công · Lưu trên trình duyệt này</span>
+        </div>
+        <div class="flex items-center gap-2 text-xs text-slate-400">
+          <div id="opportunityRadar" class="w-full rounded-xl border border-teal-800/60 bg-slate-950/60 p-4 space-y-3">
+            <h3 class="text-base font-bold text-white">Game Opportunity Radar · Ý tưởng cho đội Unity</h3>
+            <p id="opportunityStatus" role="status"></p>
+            <div id="opportunityList" class="space-y-2 text-slate-300 leading-relaxed"></div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-xs text-slate-400">
+          <div id="pickStatus" role="status" class="flex-1"></div>
+          <button id="prevPicks" class="rounded-lg px-3 py-2 bg-slate-800 text-white disabled:opacity-40" disabled>Trước</button>
+          <button id="nextPicks" class="rounded-lg px-3 py-2 bg-slate-800 text-white disabled:opacity-40" disabled>Tiếp</button>
+        </div>
+        <div id="researchPicks" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+        <details class="text-xs text-slate-400 leading-relaxed"><summary class="cursor-pointer">Cách chọn game và đọc lịch sử hạng</summary>
+          Chỉ xét Top 50 từ BXH chính thức hoặc nhập ngoài. Mỗi game hiện một lần trên mỗi nền tảng, ở bảng có điểm ưu tiên cao nhất.
+          Danh sách ưu tiên điểm prototype cao hơn, sau đó đến thứ hạng tốt hơn.
+          <p>Xu hướng sớm: hạng 11–50, chưa thấy trong Top 10 của bảng này ở các ngày có dữ liệu trong tuần qua. Game phải tăng hai ngày liên tiếp với tổng ít nhất 5 bậc, hoặc tăng ít nhất 5 bậc hôm nay và cùng tăng tại từ hai thị trường. Số ngày kiểm tra chỉ tính ngày có đủ 10 vị trí đầu bảng.</p>
+          Game vào Top 50 được 10 điểm nếu bảng hôm trước đủ 50 hạng và không có game đó. Đây có thể là game quay lại. Dấu – là ngày thiếu dữ liệu hoặc ngoài Top 50.
+        </details>
+        <details class="text-xs text-slate-400 leading-relaxed"><summary class="cursor-pointer">Cách tính Prototype Opportunity Score</summary>
+          Mỗi bậc tăng được 2 điểm (tối đa 30), hoặc 10 điểm nếu vừa vào Top 50. Mỗi ngày tăng liên tiếp được 5 điểm (tối đa 20), mỗi thị trường tăng thêm trên cùng loại bảng được 8 điểm (tối đa 15). Hạng 1–10 cộng 10 điểm, hạng 11–25 cộng 5 điểm.
+          <p>Khả thi = 25 × ngân sách ngày công / ngày công ước tính, làm tròn xuống và tối đa 25. Khi chưa nhập ước tính, tạm dùng 12 điểm. Để trống và bấm Lưu để xoá ước tính.</p>
+          <p>Trong ngân sách: từ 70 điểm ưu tiên thử ngay, từ 45 điểm đáng làm prototype, còn lại theo dõi thêm. Điểm dùng để so sánh ý tưởng, không dự báo xác suất thành công.</p>
+        </details>
+      </section>
+      <section class="glass-card p-4 rounded-2xl space-y-3 text-xs text-slate-300">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-bold text-base text-white" id="designHeading">Cạnh tranh & ý tưởng trong ngày</h2>
+          <select id="designChart" onchange="loadDesignRadar()" aria-label="Bảng xếp hạng nghiên cứu gameplay" class="p-2 rounded-lg bg-slate-900 border border-slate-700">
+            <option value="all">Mọi bảng Top 50</option><option value="top_free">Miễn phí</option><option value="top_grossing">Doanh thu</option><option value="most_played">Chơi nhiều</option>
+          </select>
+        </div>
+        <div class="rounded-xl border border-teal-800/60 bg-slate-900 p-3 space-y-2">
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="font-bold text-teal-200"><input type="checkbox" id="autoResearchEnabled" disabled> Auto Research sau khi crawl</label>
+            <button id="autoResearchStart" disabled class="rounded-lg px-3 py-2 bg-teal-800 text-white disabled:opacity-50">Quét ngay</button>
+          </div>
+          <p id="autoResearchInfo" class="text-slate-400"></p>
+          <progress id="autoResearchProgress" class="w-full accent-teal-400" max="1" value="0"></progress>
+          <p id="autoResearchStatus" role="status"></p>
+        </div>
+        <p id="designStatus" role="status"></p>
+        <div id="designResults" class="space-y-3"></div>
+      </section>
       <!-- Section: Breakout Cards -->
       <div>
         <div class="flex items-center justify-between mb-3">
@@ -475,6 +526,234 @@
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="breakoutRadarGrid"></div>
     </div>
 
+    <!-- TAB: TOP PUBLISHERS & STUDIO PORTFOLIO -->
+    <div id="tabContent-publishers" class="hidden space-y-5">
+      <div class="glass-card p-5 rounded-2xl border border-indigo-500/30 bg-gradient-to-r from-indigo-950/30 via-slate-900 to-slate-900 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2">
+            <i data-lucide="building-2" class="w-5 h-5 text-indigo-400"></i>
+            Top Publishers & Studio Portfolio Intelligence
+          </h2>
+          <p id="publishersMetaNote" class="text-xs text-slate-400 mt-0.5">Xếp hạng nhà phát hành theo tổng hợp từ bảng xếp hạng chính thức.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <input id="pubSearchInput" oninput="debounce(loadTopPublishers, 300)()" placeholder="Tìm studio (Supercell, VNG...)" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white focus:outline-none">
+          <select id="pubFilterPlatform" onchange="loadTopPublishers()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+            <option value="all">Tất cả Store</option>
+            <option value="mobile_appstore">App Store</option>
+            <option value="mobile_googleplay">Android (BXH ngoài)</option>
+            <option value="pc_steam">Steam PC</option>
+          </select>
+          <select id="pubFilterCountry" onchange="loadTopPublishers()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+            <option value="all">Tất cả Thị trường</option>
+            {% for c in supported_countries %}
+            <option value="{{ c.code }}">{{ c.flag }} {{ c.name }}</option>
+            {% endfor %}
+          </select>
+          <select id="pubFilterRankingType" onchange="loadTopPublishers()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+            <option value="all">Tất cả BXH</option>
+            <option value="top_grossing">Top Grossing</option>
+            <option value="top_free">Top Free</option>
+            <option value="most_played">Steam Most Played</option>
+          </select>
+          <select id="pubSortBy" onchange="loadTopPublishers()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-emerald-300 font-semibold">
+            <option value="revenue">Sắp xếp: Ước tính doanh thu</option>
+            <option value="downloads">Sắp xếp: Ước tính lượt tải</option>
+            <option value="games">Sắp xếp: Số game trong Top</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Selected Publisher Portfolio Drawer -->
+      <div id="publisherPortfolioCard" class="hidden glass-card p-5 rounded-2xl border border-emerald-500/30 bg-slate-900/90 space-y-4">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h3 id="pubDetailName" class="text-lg font-extrabold text-white">--</h3>
+            <p id="pubDetailMeta" class="text-xs text-slate-400 mt-0.5">--</p>
+          </div>
+          <button onclick="closePublisherDetail()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 cursor-pointer">Đóng</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <span class="text-[10px] text-slate-400 uppercase">Ước tính doanh thu / ngày</span>
+            <p id="pubDetailRevDaily" class="text-lg font-black text-emerald-400 mt-0.5">--</p>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <span class="text-[10px] text-slate-400 uppercase">Quy đổi 30 ngày (mô hình)</span>
+            <p id="pubDetailRevMonthly" class="text-lg font-black text-emerald-300 mt-0.5">--</p>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <span class="text-[10px] text-slate-400 uppercase">Ước tính lượt tải / ngày</span>
+            <p id="pubDetailDlDaily" class="text-lg font-black text-sky-400 mt-0.5">--</p>
+          </div>
+        </div>
+        <div>
+          <h4 class="text-xs font-bold text-slate-300 mb-2">Độ phủ thị trường theo quốc gia</h4>
+          <div id="pubDetailFootprint" class="flex flex-wrap gap-2"></div>
+          <h4 class="text-xs font-bold text-slate-300 mt-4">Đối thủ cùng Top 50</h4>
+          <p class="text-xs text-slate-400 my-2">So hạng tốt nhất mỗi studio trên cùng nền tảng, quốc gia và loại bảng trong ngày. Chọn đối thủ để mở danh mục.</p>
+          <div id="pubRivals" class="grid gap-2 md:grid-cols-2 xl:grid-cols-3 text-xs"></div>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="lg:col-span-2 overflow-x-auto rounded-xl border border-slate-800 bg-slate-950">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-900 text-slate-400">
+                <tr>
+                  <th class="py-2 px-3">Game</th>
+                  <th class="py-2 px-3">Store</th>
+                  <th class="py-2 px-3">Quốc gia</th>
+                  <th class="py-2 px-3">Bảng</th>
+                  <th class="py-2 px-3">Hạng</th>
+                  <th class="py-2 px-3">Doanh thu (ước tính)</th>
+                </tr>
+              </thead>
+              <tbody id="pubDetailTitlesBody" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+          <div class="p-3 rounded-xl border border-slate-800 bg-slate-950 h-60">
+            <canvas id="pubHistoryChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-2xl border border-slate-800 overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-900/90 text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-3 px-4">#</th>
+              <th class="py-3 px-4">Nhà Phát Hành / Studio</th>
+              <th class="py-3 px-4 text-center">Danh mục Top</th>
+              <th class="py-3 px-4">Thị trường</th>
+              <th class="py-3 px-4">Doanh thu (ước tính)</th>
+              <th class="py-3 px-4">Lượt tải (ước tính)</th>
+              <th class="py-3 px-4">Game chủ lực</th>
+            </tr>
+          </thead>
+          <tbody id="publishersTableBody" class="divide-y divide-slate-800/80"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB: TOP CHARTS MOVERS MATRIX -->
+    <div id="tabContent-movers" class="hidden space-y-5">
+      <div class="glass-card p-5 rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-emerald-950/20 via-slate-900 to-rose-950/20 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2">
+            <i data-lucide="arrow-up-down" class="w-5 h-5 text-emerald-400"></i>
+            Top Charts Movers Matrix (Tăng Mạnh · Rớt Mạnh · Tân Binh)
+          </h2>
+          <p id="moversMetaNote" class="text-xs text-slate-400 mt-0.5">So sánh biến động 24h trên các bảng xếp hạng chính thức.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <select id="moversPlatform" onchange="loadMoversMatrix()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+            <option value="all">Tất cả Store</option>
+            <option value="mobile_appstore">App Store</option>
+            <option value="pc_steam">Steam PC</option>
+          </select>
+          <select id="moversCountry" onchange="loadMoversMatrix()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+            <option value="all">Tất cả Thị trường</option>
+            {% for c in supported_countries %}
+            <option value="{{ c.code }}">{{ c.flag }} {{ c.name }}</option>
+            {% endfor %}
+          </select>
+          <select id="moversRankingType" onchange="loadMoversMatrix()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+            <option value="all">Tất cả BXH</option>
+            <option value="top_grossing">Top Grossing</option>
+            <option value="top_free">Top Free</option>
+            <option value="most_played">Steam Most Played</option>
+          </select>
+          <button onclick="loadMoversMatrix()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">Làm mới</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="glass-card p-4 rounded-2xl border border-emerald-500/30 space-y-3">
+          <h3 class="text-sm font-bold text-emerald-400 flex items-center gap-1.5">🔥 Tăng Hạng Mạnh Nhất (Gainers)</h3>
+          <div id="moversGainersList" class="space-y-2"></div>
+        </div>
+        <div class="glass-card p-4 rounded-2xl border border-rose-500/30 space-y-3">
+          <h3 class="text-sm font-bold text-rose-400 flex items-center gap-1.5">📉 Giảm Hạng Mạnh Nhất (Losers)</h3>
+          <div id="moversLosersList" class="space-y-2"></div>
+        </div>
+        <div class="glass-card p-4 rounded-2xl border border-indigo-500/30 space-y-3">
+          <h3 class="text-sm font-bold text-indigo-400 flex items-center gap-1.5">✨ Tân Binh Mới Lọt Top (Newcomers)</h3>
+          <div id="moversNewcomersList" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: ASO KEYWORD RANK TRACKER & SHARE OF VOICE -->
+    <div id="tabContent-asotracker" class="hidden space-y-5">
+      <div class="glass-card p-5 rounded-2xl border border-sky-500/30 bg-gradient-to-r from-sky-950/30 via-slate-900 to-slate-900 space-y-3">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2">
+            <i data-lucide="key-round" class="w-5 h-5 text-sky-400"></i>
+            ASO Keyword Rank Tracker & Share of Voice (Dữ Liệu Tìm Kiếm Thật)
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Truy vấn trực tiếp App Store Search API & Google Play Search để lưu thứ hạng thật từ #1–#50 và tính Share of Voice theo nhà phát hành.</p>
+        </div>
+        <form onsubmit="addAsoKeyword(event)" class="grid grid-cols-1 sm:grid-cols-5 gap-2.5 text-xs">
+          <input name="keyword" required maxlength="80" placeholder="Từ khóa (vd: tam quốc, idle rpg, merge)" class="sm:col-span-2 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white">
+          <select name="platform" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            <option value="mobile_appstore">iOS App Store</option>
+            <option value="mobile_googleplay">Google Play</option>
+          </select>
+          <select name="country" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            {% for c in supported_countries %}
+            {% if c.code != 'global' %}
+            <option value="{{ c.code }}" {% if c.code == 'vn' %}selected{% endif %}>{{ c.flag }} {{ c.name }}</option>
+            {% endif %}
+            {% endfor %}
+          </select>
+          <div class="flex gap-2">
+            <input name="target_game_id" placeholder="ID game của bạn (tùy chọn)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+            <button class="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold shrink-0 cursor-pointer">+ Theo dõi</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="glass-card p-4 rounded-2xl border border-slate-800 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-bold uppercase text-slate-300">Danh Sách Từ Khóa Đang Theo Dõi</h3>
+            <button type="button" onclick="refreshAllAsoKeywords()" class="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/30 text-[10px] font-bold cursor-pointer">Quét Tất Cả</button>
+          </div>
+          <p class="text-[11px] text-slate-500">Tự động quét lại mỗi ngày ngay sau crawl chính.</p>
+          <div id="asoKeywordsList" class="space-y-2"></div>
+        </div>
+        <div class="lg:col-span-2 space-y-4">
+          <div class="glass-card p-4 rounded-2xl border border-slate-800 space-y-3">
+            <div>
+              <h3 id="asoDetailHeading" class="text-sm font-bold text-white">Chọn từ khóa bên trái để xem thứ hạng</h3>
+              <p id="asoDetailMeta" class="text-xs text-slate-400 mt-0.5">--</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+                <h4 class="text-xs font-bold text-indigo-300">Share of Voice (Theo Nhà Phát Hành)</h4>
+                <div id="asoSovList" class="space-y-1"></div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 h-44">
+                <canvas id="asoRankHistoryChart"></canvas>
+              </div>
+            </div>
+          </div>
+          <div class="glass-card rounded-2xl border border-slate-800 overflow-x-auto max-h-96 overflow-y-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-900 text-slate-400 sticky top-0">
+                <tr>
+                  <th class="py-2.5 px-3">Hạng</th>
+                  <th class="py-2.5 px-3">Ứng Dụng / Game</th>
+                  <th class="py-2.5 px-3">Nhà Phát Hành</th>
+                  <th class="py-2.5 px-3">Thay đổi</th>
+                </tr>
+              </thead>
+              <tbody id="asoResultsBody" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- TAB: RADAR MOBILE UPCOMING & PRE-REGISTRATION -->
     <div id="tabContent-radar" class="hidden space-y-6">
       <!-- Radar Banner & KPI Stats -->
@@ -611,6 +890,39 @@
             <span>Tạo Kịch Bản Cho Game Của Tôi</span>
           </button>
         </div>
+      </div>
+
+      <div class="glass-card p-5 rounded-2xl border border-indigo-500/30 bg-slate-900/80 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">🔍 Thư Viện Ad Intelligence Thực Tế (Có Nguồn Kiểm Chứng)</h3>
+            <p class="text-[11px] text-slate-400 mt-0.5">Mở trực tiếp Meta Ad Library / TikTok Creative Center / Google Ads Transparency theo tên đối thủ và lưu mẫu creative có nguồn vào thư viện riêng của studio.</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <input id="adLibSearchTitle" placeholder="Nhập tên game (vd: Whiteout Survival)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-white w-64">
+            <button type="button" onclick="openAdLibraryLinks()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold cursor-pointer">Tìm Trên Ad Libraries</button>
+          </div>
+        </div>
+        <div id="adLibraryQuickLinks" class="flex flex-wrap gap-2"></div>
+        <form onsubmit="saveAdCreative(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs pt-2 border-t border-slate-800">
+          <input name="game_title" required placeholder="Tên game đối thủ *" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+          <select name="network" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+            <option value="Meta Ad Library">Meta Ad Library</option>
+            <option value="TikTok Creative Center">TikTok Creative Center</option>
+            <option value="Google Ads Transparency">Google Ads Transparency</option>
+            <option value="YouTube">YouTube</option>
+          </select>
+          <select name="format" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+            <option value="Video">Video</option>
+            <option value="Playable">Playable</option>
+            <option value="Image">Image / Carousel</option>
+          </select>
+          <input name="observed_on" type="date" required class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+          <input name="source_url" type="url" required placeholder="URL nguồn Ad Library (https://...) *" class="sm:col-span-2 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+          <input name="hook_text" placeholder="Hook 3s đầu (quan sát thực tế)" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+          <button class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer">+ Lưu Creative Có Nguồn</button>
+        </form>
+        <div id="savedAdCreativesList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
       </div>
 
       <!-- Filter Bar -->
@@ -853,6 +1165,39 @@
           <div class="text-2xl font-black text-amber-400" id="boStatAging">--</div>
           <p class="text-[11px] text-amber-300/60 mt-0.5">Top game >5 năm tuổi, người chơi chán</p>
         </div>
+      </div>
+
+      <div class="glass-card p-5 rounded-2xl border border-indigo-500/30 bg-slate-900/80 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">🔍 Thư Viện Ad Intelligence Thực Tế (Có Nguồn Kiểm Chứng)</h3>
+            <p class="text-[11px] text-slate-400 mt-0.5">Mở trực tiếp Meta Ad Library / TikTok Creative Center / Google Ads Transparency theo tên đối thủ và lưu mẫu creative có nguồn vào thư viện riêng của studio.</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <input id="adLibSearchTitle" placeholder="Nhập tên game (vd: Whiteout Survival)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-white w-64">
+            <button type="button" onclick="openAdLibraryLinks()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold cursor-pointer">Tìm Trên Ad Libraries</button>
+          </div>
+        </div>
+        <div id="adLibraryQuickLinks" class="flex flex-wrap gap-2"></div>
+        <form onsubmit="saveAdCreative(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs pt-2 border-t border-slate-800">
+          <input name="game_title" required placeholder="Tên game đối thủ *" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+          <select name="network" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+            <option value="Meta Ad Library">Meta Ad Library</option>
+            <option value="TikTok Creative Center">TikTok Creative Center</option>
+            <option value="Google Ads Transparency">Google Ads Transparency</option>
+            <option value="YouTube">YouTube</option>
+          </select>
+          <select name="format" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+            <option value="Video">Video</option>
+            <option value="Playable">Playable</option>
+            <option value="Image">Image / Carousel</option>
+          </select>
+          <input name="observed_on" type="date" required class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+          <input name="source_url" type="url" required placeholder="URL nguồn Ad Library (https://...) *" class="sm:col-span-2 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+          <input name="hook_text" placeholder="Hook 3s đầu (quan sát thực tế)" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+          <button class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer">+ Lưu Creative Có Nguồn</button>
+        </form>
+        <div id="savedAdCreativesList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
       </div>
 
       <!-- Filter Bar -->
@@ -4029,7 +4374,13 @@
             </label>
             <label class="flex items-center gap-2.5 cursor-pointer">
               <input type="checkbox" id="alertEnableWatchlist" class="rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-0">
-              <span class="text-slate-300">Gửi <b>thay đổi Watchlist</b>: cập nhật, giá, rating, biến động rank theo cấu hình từng game. Chỉ gửi thay đổi phát hiện hôm nay; chống trùng riêng cho Discord và Telegram.</span>
+              <span class="text-slate-300">Gửi <b>thay đổi Watchlist</b>: cập nhật phiên bản, đổi Icon/Screenshots, giá, rating, biến động rank theo cấu hình từng game. Chỉ gửi thay đổi phát hiện hôm nay; chống trùng riêng cho Discord và Telegram.</span>
+            </label>
+            <label class="flex items-center gap-2.5 cursor-pointer flex-wrap">
+              <input type="checkbox" id="alertEnableAso" class="rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-0">
+              <span class="text-slate-300">Báo biến động <b>ASO Keyword Tracker</b> khi game mục tiêu thay đổi ≥</span>
+              <input type="number" id="alertAsoThreshold" value="3" min="1" max="50" class="w-16 bg-slate-950 border border-slate-700 rounded px-2 py-0.5 text-center text-white">
+              <span class="text-slate-400">bậc (hoặc mới vào / rời Top kết quả tìm kiếm)</span>
             </label>
             <label class="flex items-center gap-2.5 cursor-pointer flex-wrap">
               <input type="checkbox" id="alertEnableWeekly" class="rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-0">
@@ -4278,6 +4629,30 @@
       </div>
 
       <p id="modalChartContext" class="text-xs text-slate-300"></p>
+      <details class="rounded-xl border border-teal-700/50 p-3 text-xs leading-relaxed text-slate-300" open>
+        <summary class="cursor-pointer font-bold text-teal-300">Game DNA · Cơ chế và giả thuyết thiết kế</summary>
+        <div id="gameDNA" class="space-y-2 mt-2"></div>
+        <details class="mt-3 border-t border-slate-700 pt-2" id="gameplayClassifier">
+          <summary class="cursor-pointer text-cyan-300 font-semibold">Phân loại gameplay · Từ khóa hoặc AI</summary>
+          <div class="space-y-2 mt-2">
+            <p>Quét từ khóa tiếng Việt, Anh, Nhật và Hàn trên máy. Chỉ nút DeepSeek gửi nội dung ô dưới cho AI (có thể tính phí). Kiểm tra ngữ cảnh trước khi duyệt nhãn cho mọi thị trường.</p>
+            <div class="flex flex-wrap gap-2"><button id="fetchGameDescription" class="rounded-lg bg-slate-800 p-2">Tải mô tả hiện tại từ cửa hàng</button>
+            <button id="inspectGameShots" class="rounded-lg bg-slate-800 p-2">Xem ảnh gameplay</button></div>
+            <textarea id="classifierText" maxlength="6000" rows="5" aria-label="Dữ liệu phân loại gameplay" placeholder="Nhập mô tả hoặc ghi lại thao tác, mục tiêu, vật phẩm và cách kiếm tiền quan sát được từ ảnh…" class="w-full rounded-lg bg-slate-900 p-2 text-slate-200"></textarea>
+            <button id="classifyLocal" class="rounded-lg bg-teal-800 p-2 text-white disabled:opacity-50">Quét từ khóa cục bộ</button>
+            <button id="classifyGame" class="rounded-lg bg-cyan-800 p-2 text-white disabled:opacity-50">Phân loại · DeepSeek</button>
+            <div class="flex flex-wrap gap-2 items-center">
+              <select id="manualMechanic" aria-label="Chọn cơ chế thủ công" class="bg-slate-900 rounded-lg p-2">
+                <option value="">Chọn cơ chế thủ công</option>
+                {% for name in mechanics %}<option>{{ name }}</option>{% endfor %}
+              </select>
+              <button id="manualSuggest" class="rounded-lg bg-slate-800 p-2">Dùng ghi chú để gắn nhãn</button>
+            </div>
+            <p role="status" id="classifierStatus" class="text-amber-200"></p>
+            <div id="classifierResults" class="space-y-2"></div>
+          </div>
+        </details>
+      </details>
       <!-- Explicit DeepSeek topic analysis: never runs automatically -->
       <div class="p-4 rounded-2xl bg-cyan-950/20 border border-cyan-500/30 space-y-3">
         <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -4371,6 +4746,36 @@
           <div class="h-28 w-48 rounded-lg bg-slate-800/70 animate-pulse shrink-0"></div>
         </div>
       </div>
+
+      <!-- Unified Cross-Store Footprint & Store Listing Change Tracker -->
+      <details id="unifiedFootprintSection" open class="rounded-2xl bg-slate-950/70 border border-slate-800 p-4 text-xs space-y-3">
+        <summary class="cursor-pointer font-bold text-sm text-emerald-300 flex items-center justify-between flex-wrap gap-2">
+          <span>🌐 Hồ Sơ Hợp Nhất Đa Quốc Gia & Thay Đổi Store Listing (iOS · Android · Steam)</span>
+          <button type="button" onclick="event.preventDefault(); captureLiveListingSnapshot()" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer">
+            📸 Quét Snapshot Store Ngay
+          </button>
+        </summary>
+        <div id="modalLinkedPlatformsSummary" class="flex flex-wrap gap-1.5"></div>
+        <div id="modalCrossStoreSuggestions" class="flex flex-wrap items-center gap-2"></div>
+        <div class="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/60">
+          <table class="w-full text-left text-[11px]">
+            <thead class="bg-slate-900 text-slate-400">
+              <tr>
+                <th class="py-2 px-2.5">Store</th>
+                <th class="py-2 px-2.5">Thị trường</th>
+                <th class="py-2 px-2.5">Loại bảng</th>
+                <th class="py-2 px-2.5">Hạng</th>
+                <th class="py-2 px-2.5">Doanh thu (ước tính)</th>
+              </tr>
+            </thead>
+            <tbody id="modalUnifiedFootprintBody" class="divide-y divide-slate-800"></tbody>
+          </table>
+        </div>
+        <div class="space-y-2">
+          <h4 class="text-[11px] font-bold text-slate-300 uppercase tracking-wider">Lịch Sử Thay Đổi Store Listing (Version · Icon · Screenshots · IAP · Release Notes)</h4>
+          <div id="modalListingHistoryList" class="space-y-2 max-h-56 overflow-y-auto"></div>
+        </div>
+      </details>
 
       <details id="gameResearchNotes" hidden class="rounded-2xl bg-slate-900 border border-slate-700 p-4 text-xs space-y-3">
         <summary class="cursor-pointer font-bold text-sm text-cyan-200">Nhật ký Marketing & Game Design</summary>
@@ -5366,11 +5771,13 @@
   <script src="/static/js/core.js"></script>
   <script src="/static/js/signals.js"></script>
   <script src="/static/js/deconstruct.js"></script>
-  <script src="/static/js/playtest.js"></script>
+  <script src="/static/js/playtest.js?v=20261225"></script>
   <script src="/static/js/research-notes.js"></script>
-  <script src="/static/js/market.js"></script>
+  <script src="/static/js/design-radar.js"></script>
+  <script src="/static/js/market.js?v=20261225-4"></script>
   <script src="/static/js/watchlist-radar.js"></script>
-  <script src="/static/js/game-modal.js"></script>
+  <script src="/static/js/gameplay-classifier.js"></script>
+  <script src="/static/js/game-modal.js?v=20261225-3"></script>
   <script src="/static/js/compare.js"></script>
   <script src="/static/js/settings.js"></script>
   <script src="/static/js/growth-tools.js"></script>
@@ -5382,6 +5789,8 @@
   <script src="/static/js/calibration.js"></script>
   <script src="/static/js/research.js"></script>
   <script src="/static/js/intelligence.js"></script>
+  <script src="/static/js/auto-research.js"></script>
+  <script src="/static/js/sensortower.js"></script>
   <script src="/static/js/init.js"></script>
 </body>
 </html>

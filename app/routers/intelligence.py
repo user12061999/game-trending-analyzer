@@ -13,6 +13,10 @@ from pydantic import BaseModel, Field, HttpUrl
 from app.analytics.personal_brief import build_brief, get_preferences, save_preferences, save_daily_brief
 from app.analytics.review_trends import compare_reviews
 from app.analytics.segments import CATALOG, get_segments, set_segments
+from app.analytics.gameplay_classifier import classify_gameplay
+from app.services.store_client import StoreClient
+from app.services import auto_research
+from app.services.gameplay_scans import cached_scan, save_scan
 from app.database.db import get_db_connection
 from app.services.chart_sources import import_android_csv
 from app.services.watch_monitor import monitor_status, refresh_watchlist
@@ -247,6 +251,73 @@ def review_trends(game_id: str, platform: Literal["pc_steam", "mobile_appstore",
     if (event_date and event_date > (end_date or date.today())) or (end_date and end_date > date.today()):
         raise HTTPException(422, "Ngày kết thúc/mốc cập nhật không được ở tương lai")
     return compare_reviews(game_id, platform, country, days, end_date, event_date)
+
+
+class GameplayText(BaseModel):
+    text: str = Field(max_length=6000)
+    mode: Literal['local', 'deepseek'] = 'deepseek'
+
+
+@router.post('/classify-gameplay')
+def suggest_gameplay(payload: GameplayText):
+    try:
+        return classify_gameplay(payload.text, payload.mode)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
+@router.get('/store-description/{game_id}')
+def store_description(game_id: str, platform: Literal['mobile_appstore', 'mobile_googleplay', 'pc_steam'], country: str):
+    conn = get_db_connection()
+    try:
+        row = conn.execute('SELECT game_id,platform,country FROM snapshots WHERE game_id=? AND platform=? AND country=? LIMIT 1',
+                           (game_id, platform, country)).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        raise HTTPException(404, 'Không có game ở thị trường này.')
+    try:
+        data = StoreClient().metadata(dict(row))
+    except Exception as exc:
+        raise HTTPException(502, 'Không tải được mô tả. Bạn có thể nhập trực tiếp.') from exc
+    if not data.get('description'):
+        raise HTTPException(404, 'Cửa hàng chưa trả về mô tả. Bạn có thể nhập trực tiếp.')
+    return {'description': data['description'], 'source_url': data.get('source_url')}
+
+
+@router.get('/auto-research')
+def research_status():
+    return auto_research.status()
+
+
+@router.put('/auto-research')
+def research_config(enabled: bool):
+    return auto_research.configure(enabled)
+
+
+@router.post('/auto-research')
+def research_start(background: BackgroundTasks):
+    token = auto_research.claim()
+    if token:
+        background.add_task(auto_research.run, token)
+    return auto_research.status()
+
+
+@router.post('/gameplay-scan/{game_id}')
+def scan_gameplay(game_id: str, platform: Literal['mobile_appstore', 'mobile_googleplay', 'pc_steam'],
+                  country: str, refresh: bool = False):
+    if not refresh:
+        cached = cached_scan(platform, country, game_id)
+        if cached:
+            return cached
+    store = store_description(game_id, platform, country)
+    try:
+        result = classify_gameplay(store['description'], 'local')
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return save_scan(platform, country, game_id, store, result)
 
 
 @router.get("/segments")

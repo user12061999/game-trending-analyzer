@@ -88,6 +88,7 @@ class AlertEngine:
                 ("sustained", self.send_sustained_alerts),
                 ("weekly_digest", self.send_weekly_digest),
                 ("watchlist", self.send_watchlist_alerts),
+                ("aso", self.send_aso_alerts),
             ]
         for name, fn in steps:
             try:
@@ -136,7 +137,7 @@ class AlertEngine:
             changes = [dict(r) for r in conn.execute("""SELECT c.*,t.ranking_type FROM watch_changes c
                 JOIN watch_targets t ON c.target_id=t.id WHERE t.active=1 AND t.notify=1
                 AND substr(c.observed_at,1,10)=? AND CASE c.kind
-                    WHEN 'update' THEN t.track_updates WHEN 'price' THEN t.track_price
+                    WHEN 'update' THEN t.track_updates WHEN 'listing' THEN t.track_updates WHEN 'price' THEN t.track_price
                     WHEN 'rating' THEN t.track_rating ELSE t.track_rank END=1
                 ORDER BY c.id DESC LIMIT 200""", (today.isoformat(),))]
         finally:
@@ -187,6 +188,65 @@ class AlertEngine:
                     sent += 1
             attempted += int(event_attempted)
         return {"sent": sent, "events_attempted": attempted}
+
+    # ------------------------------------------------------------------ ASO keyword rank moves
+    def send_aso_alerts(self, config: Dict[str, Any], today: Optional[date] = None) -> Dict[str, Any]:
+        if not config.get("enable_aso_alerts", True):
+            return {"skipped": "disabled"}
+        today = today or date.today()
+        min_delta = max(1, int(config.get("aso_rank_threshold", 3)))
+        from app.analytics.aso_keyword_tracker import get_aso_rank_changes
+        changes = get_aso_rank_changes(today=today, min_delta=min_delta)
+        if not changes:
+            return {"sent": 0, "candidates": 0}
+
+        sent = 0
+        for ch in changes:
+            key = f"aso:{today.isoformat()}:{ch['keyword_id']}:{ch['target_game_id']}"
+            if self.was_sent(key):
+                continue
+            if sent >= MAX_ITEMS_PER_MESSAGE:
+                break
+
+            if ch["kind"] == "entered_top":
+                move_txt = f"Mới lọt Top tìm kiếm ở #{ch['cur_rank']}"
+                color = 0x10B981
+            elif ch["kind"] == "dropped_out":
+                move_txt = f"Rời khỏi Top kết quả tìm kiếm (trước đó #{ch['prev_rank']})"
+                color = 0xEF4444
+            else:
+                delta = ch["rank_change"]
+                sign = "+" if delta > 0 else ""
+                move_txt = f"#{ch['prev_rank']} → #{ch['cur_rank']} ({sign}{delta} bậc)"
+                color = 0x10B981 if delta > 0 else 0xF59E0B
+
+            title = f"🔑 ASO KEYWORD: \"{ch['keyword']}\" ({ch['country'].upper()})"
+            desc = (
+                f"**{ch['title']}** (`{ch['target_game_id']}`)\n"
+                f"Store: `{ch['platform']}` · Biến động: **{move_txt}**\n"
+                f"So với lần đo trước: {ch['prev_date']}"
+            )
+            tg_html = (
+                f"<b>{_e(title)}</b>\n\n"
+                f"<b>{_e(ch['title'])}</b> (<code>{_e(ch['target_game_id'])}</code>)\n"
+                f"Store: <code>{_e(ch['platform'])}</code> · Biến động: <b>{_e(move_txt)}</b>\n"
+                f"So với: {_e(ch['prev_date'])}"
+            )
+            if ch.get("store_url"):
+                desc += f"\n[Xem trên Store]({ch['store_url']})"
+                tg_html += f'\n<a href="{html.escape(ch["store_url"], quote=True)}">Xem trên Store</a>'
+
+            res = self.notifier.broadcast(
+                title=title,
+                discord_description=desc,
+                telegram_html=tg_html,
+                color=color,
+                thumbnail_url=ch.get("icon_url") or None,
+            )
+            if self._sent_ok(res):
+                self.mark_sent(key, "aso", f"{ch['keyword']}: {ch['title']} {move_txt}")
+                sent += 1
+        return {"sent": sent, "candidates": len(changes)}
 
     # ------------------------------------------------------------------ health
     def check_health(self, config: Dict[str, Any], today: Optional[date] = None) -> Dict[str, Any]:

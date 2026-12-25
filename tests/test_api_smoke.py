@@ -31,7 +31,7 @@ def test_all_referenced_static_files_exist():
     import re
     from app.config import BASE_DIR
     html = (BASE_DIR / "app" / "templates" / "index.html").read_text(encoding="utf-8")
-    refs = re.findall(r'(?:src|href)="/static/([^"]+)"', html)
+    refs = re.findall(r'(?:src|href)="/static/([^"?#]+)', html)
     assert refs, "no static references found"
     for ref in refs:
         assert (BASE_DIR / "app" / "static" / ref).exists(), ref

@@ -9,6 +9,7 @@ from app.analytics import llm_client
 from app.database.db import get_db_connection
 
 TOPICS = {
+    'unity_opportunity': ('Cơ hội prototype Unity', 'Dựa trên tín hiệu xếp hạng và review, đề xuất một giả thuyết gameplay nguyên bản, một điểm khác biệt, phạm vi một scene Unity và chỉ số chơi thử. Nêu rủi ro, cách bác bỏ giả thuyết và phần chưa có dữ liệu. Không suy diễn gameplay thật từ thứ hạng.'),
     "market_position": ("Vị thế thị trường & đối thủ", "Đánh giá vị thế trong bảng đã chọn, tín hiệu thay đổi và câu hỏi cần kiểm chứng với đối thủ."),
     "monetization": ("Mô hình kiếm tiền", "Phân tích giả thuyết về mô hình kiếm tiền và dữ liệu cần thu thập trước khi quyết định."),
     "player_pain_points": ("Điểm đau người chơi từ review", "Tổng hợp các chủ đề review thật đã lưu, phân biệt vấn đề lặp lại với ý kiến đơn lẻ."),

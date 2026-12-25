@@ -140,6 +140,12 @@ Mỗi response cần CSV UTF-8 tối đa 2 MB, có đúng một bảng cho thị
 
 ---
 
+## Auto Research
+
+Tại **Tổng quan → Cạnh tranh & ý tưởng trong ngày**, bật **Auto Research sau khi crawl**. Tùy chọn được lưu trong SQLite, mặc định tắt trên cơ sở dữ liệu mới. Sau khi crawl có dữ liệu, máy chủ hoặc tác vụ Windows quét tối đa 10 game chưa phân loại thuộc Top 50 hôm nay trên mọi thị trường, ưu tiên game tăng hạng mạnh. Lượt crawl bị bỏ qua hoặc không thu được dữ liệu sẽ không kích hoạt quét. **Quét ngay** dùng chung hạn mức 20 game/ngày với các lượt tự động, kể cả lỗi. Giữa hai game trong một lượt có khoảng nghỉ 3 giây. Tắt tùy chọn để dừng sau game hiện tại.
+
+Ứng dụng tải mô tả từ cửa hàng và phân loại bằng từ khóa cục bộ. Kết quả thành công được dùng lại 7 ngày theo game, nền tảng và quốc gia. Lỗi có thể thử lại thủ công trong **Chờ phân loại**. Chế độ quét thủ công trong danh sách này có hạn mức riêng 10 game/lượt. Xem trích dẫn và duyệt nhãn trước khi đưa vào thống kê. Thanh tiến độ hiển thị lượt Auto Research gần nhất, không phụ thuộc bộ lọc ngày hoặc quốc gia của dashboard.
+
 ## 🧭 Về Độ Tin Cậy Của Dữ Liệu
 
 - **Nguồn:** snapshot lưu `rank_source`, `source_url`, `source_country`, `source_query`, `score_source` và `installs_source`. BXH chính thức, kết quả tìm kiếm và mẫu hoạt động được phân biệt cả trong API lẫn file xuất.

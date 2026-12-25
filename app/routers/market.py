@@ -1,9 +1,10 @@
 """Market data: dashboard page, rankings, game details, reports, exports, market signals."""
 
-from typing import Optional, List
+from typing import Optional, List, Literal
 from datetime import date, datetime
 
 from fastapi import APIRouter, Query, BackgroundTasks, Request
+from pydantic import BaseModel, Field, PositiveInt
 from fastapi.responses import HTMLResponse, StreamingResponse, Response
 
 from app.config import SUPPORTED_COUNTRIES, PLATFORMS, RANKING_TYPES, BASE_DIR, DEFAULT_CRAWL_COUNTRIES
@@ -23,6 +24,9 @@ from app.services.container import (
 )
 
 from app.analytics.market_signals import MarketSignals
+from app.analytics.research_picks import research_picks
+from app.analytics.design_radar import design_radar, game_dna
+from app.analytics.segments import CATALOG, get_segments
 from app.analytics.revenue_history_engine import RevenueHistoryEngine
 
 router = APIRouter()
@@ -36,16 +40,40 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
 async def home(request: Request):
     from app.analytics.deepseek_analysis import topic_catalog
     latest_date = analyzer.get_latest_snapshot_date()
-    return templates.TemplateResponse("index.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "index.html", {
         "latest_date": latest_date,
         "analysis_topics": topic_catalog(),
+        "mechanics": CATALOG['mechanics'],
         "supported_countries": SUPPORTED_COUNTRIES,
         "platforms": PLATFORMS,
         "ranking_types": RANKING_TYPES
     })
 
 # --- API Endpoints ---
+class PrototypePlan(BaseModel):
+    capacity: int = Field(5, ge=1, le=3650)
+    estimates: dict[str, PositiveInt] = Field(default_factory=dict, max_length=5000)
+
+
+@router.post('/api/signals/research-picks')
+@router.get('/api/signals/research-picks')
+def get_research_picks(target_date: date, country: str = '',
+                       signal: Literal['all', 'entry', 'surge', 'steady', 'multi', 'early'] = 'all',
+                       limit: int = Query(6, ge=1, le=50), offset: int = Query(0, ge=0),
+                       plan: Optional[PrototypePlan] = None, mechanic: str = '', include_opportunities: bool = False):
+    plan = plan or PrototypePlan()
+    return research_picks(target_date, country, signal, limit, offset, plan.capacity, plan.estimates, mechanic,
+                          include_opportunities)
+
+
+@router.get('/api/signals/design-radar')
+def get_design_radar(target_date: date, country: str = '', ranking_type: str = 'all'):
+    from app.services.gameplay_scans import attach_scan_summaries
+    radar = design_radar(target_date, country, ranking_type)
+    attach_scan_summaries(radar['unclassified'])
+    return radar
+
+
 @router.get("/api/overview")
 async def get_overview(target_date: Optional[date] = None, country: str = "us", mobile_platform: str = "mobile_appstore"):
     return analyzer.get_market_overview(target_date=target_date.isoformat() if target_date else None, country=country, mobile_platform=mobile_platform)
@@ -177,6 +205,7 @@ async def get_game_details_api(game_id: str, platform: Optional[str] = None, cou
                                         target_date.isoformat() if target_date else None, include_estimates=False)
     if not details:
         return {"error": "Game not found"}
+    details = dict(details, dna=game_dna(details['game'], get_segments(game_id)))
     return details
 
 # --- Estimated Revenue & Download History (rank-based model) ---

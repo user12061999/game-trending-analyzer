@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 from app.database.db import get_db_connection
 
 CATALOG = {
-    "mechanics": ["Idle", "Merge", "4X", "Roguelike", "Gacha", "Puzzle", "Tower Defense", "Match-3", "MOBA", "Survival", "Simulation", "Shooter"],
+    "mechanics": ["Idle", "Merge", "4X", "Roguelike", "Gacha", "Puzzle", "Tower Defense", "Match-3", "MOBA", "Survival", "Simulation", "Shooter", "Runner"],
     "monetization": ["Premium", "IAP", "Ads", "Hybrid Casual", "Subscription", "Battle Pass", "Cosmetic"],
 }
 

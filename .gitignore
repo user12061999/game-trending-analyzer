@@ -12,6 +12,7 @@ Thumbs.db
 data/*.db
 data/backups/
 data/logs/
+data/opportunities/
 data/crawl.lock
 data/alerts_config.json
 

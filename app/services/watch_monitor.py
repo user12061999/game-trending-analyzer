@@ -27,18 +27,90 @@ def monitor_status():
         conn.close()
 
 
-def _change(conn, target, kind, old, new, summary, source_url, now):
+def _change(conn, target, kind, old, new, summary, source_url, now, notes_extra=""):
     digest = hashlib.sha256(json.dumps([target["id"], kind, old, new, now[:10]], sort_keys=True).encode()).hexdigest()
     conn.execute("""INSERT OR IGNORE INTO watch_changes(target_id,game_id,title,platform,country,kind,
         observed_at,before_value,after_value,summary,source_url,dedup_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
         (target["id"], target["game_id"], target["title"], target["platform"], target["country"], kind, now,
          json.dumps(old, ensure_ascii=False), json.dumps(new, ensure_ascii=False), summary, source_url or "", digest))
-    if kind in ("update", "price") and source_url:
+    if kind in ("update", "price", "listing") and source_url:
+        base_note = "Ngày phát hiện thay đổi qua store, có thể khác ngày nhà phát hành áp dụng. " + target["country"]
+        if notes_extra:
+            base_note = f"{base_note}\n{notes_extra[:1200]}"
+        evt_type = "update" if kind in ("update", "listing") else "sale"
         conn.execute("""INSERT OR IGNORE INTO game_events(game_id,event_date,event_type,title,source_url,notes,
             created_at,event_key,platform,country,source_kind) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-            (target["game_id"], now[:10], "update" if kind == "update" else "sale", summary, source_url,
-             "Ngày phát hiện thay đổi qua store, có thể khác ngày nhà phát hành áp dụng. " + target["country"],
+            (target["game_id"], now[:10], evt_type, summary, source_url,
+             base_note,
              now, "monitor:" + digest, target["platform"], target["country"], "store_observation"))
+
+
+def _save_listing_snapshot(conn, game_id, platform, country, metadata, now, target=None):
+    """Stores store listing media/notes snapshot and returns detected visual/listing diffs."""
+    shots = [str(u) for u in (metadata.get("screenshot_urls") or []) if u]
+    shots_json = json.dumps(shots, ensure_ascii=False)
+    shots_hash = hashlib.sha256(shots_json.encode("utf-8")).hexdigest()[:16] if shots else ""
+    icon_url = (metadata.get("icon_url") or "").strip()
+    version = (metadata.get("version") or "").strip()
+    release_notes = (metadata.get("release_notes") or "").strip()
+    iap_summary = (metadata.get("iap_summary") or "").strip()
+    price_str = (metadata.get("price_str") or "").strip()
+    title = (metadata.get("title") or "").strip()
+    source_url = (metadata.get("source_url") or "").strip()
+
+    if not any([icon_url, shots, version, release_notes, iap_summary]):
+        return []
+
+    prev = conn.execute(
+        """SELECT * FROM store_listing_snapshots
+           WHERE game_id=? AND platform=? AND country=?
+           ORDER BY id DESC LIMIT 1""",
+        (game_id, platform, country),
+    ).fetchone()
+
+    changes = []
+    if prev:
+        if icon_url and prev["icon_url"] and icon_url != prev["icon_url"]:
+            changes.append(("icon", prev["icon_url"], icon_url, "Thay đổi Icon ứng dụng trên Store"))
+        if shots_hash and prev["screenshots_hash"] and shots_hash != prev["screenshots_hash"]:
+            changes.append(("screenshots", prev["screenshots_hash"], shots_hash, "Cập nhật bộ ảnh Gameplay / Screenshots trên Store"))
+        if target and changes:
+            for _, before_v, after_v, msg in changes:
+                _change(conn, target, "listing", before_v, after_v, msg, source_url, now)
+
+    # Avoid spamming identical listing rows on the same day unless something changed
+    same_today = prev and prev["observed_at"][:10] == now[:10] and (
+        (prev["version"] or "") == version
+        and (prev["icon_url"] or "") == icon_url
+        and (prev["screenshots_hash"] or "") == shots_hash
+        and (prev["release_notes"] or "") == release_notes
+        and (prev["iap_summary"] or "") == iap_summary
+    )
+    if not same_today:
+        conn.execute(
+            """INSERT INTO store_listing_snapshots
+               (game_id, platform, country, observed_at, title, version, icon_url,
+                screenshots_hash, screenshots_json, release_notes, iap_summary, price_str, source_url)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (game_id, platform, country, now, title, version, icon_url,
+             shots_hash, shots_json, release_notes, iap_summary, price_str, source_url),
+        )
+    return [c[3] for c in changes]
+
+
+def capture_listing_snapshot(game_id: str, platform: str, country: str = "us", client=None):
+    """On-demand store listing capture for Unified App Overview & Listing Change Tracker."""
+    store = client or StoreClient()
+    country = "global" if platform == "pc_steam" else (country or "us").lower()
+    metadata = store.metadata({"game_id": game_id, "platform": platform, "country": country})
+    now = datetime.now().isoformat(timespec="seconds")
+    conn = get_db_connection()
+    try:
+        changes = _save_listing_snapshot(conn, game_id, platform, country, metadata, now)
+        conn.commit()
+    finally:
+        conn.close()
+    return {"status": "captured", "observed_at": now, "changes_detected": changes, "metadata": metadata}
 
 
 def observe_target(target, client, now=None, collect_reviews=True):
@@ -55,7 +127,7 @@ def observe_target(target, client, now=None, collect_reviews=True):
         old_rank = conn.execute("SELECT * FROM watch_observations WHERE target_id=? AND chart_status IN ('in_top','outside_top') ORDER BY id DESC LIMIT 1", (target["id"],)).fetchone()
         if old and status == "success":
             if target["track_updates"] and old["version"] and metadata.get("version") and old["version"] != metadata["version"]:
-                _change(conn, target, "update", old["version"], metadata["version"], f"Phiên bản: {old['version']} → {metadata['version']}", metadata.get("source_url"), now)
+                _change(conn, target, "update", old["version"], metadata["version"], f"Phiên bản: {old['version']} → {metadata['version']}", metadata.get("source_url"), now, notes_extra=metadata.get("release_notes") or "")
             price = metadata.get("price_amount")
             if (target["track_price"] and price is not None and old["price_amount"] is not None and old["currency"]
                     and old["currency"] == metadata.get("currency") and price != old["price_amount"]):
@@ -75,6 +147,8 @@ def observe_target(target, client, now=None, collect_reviews=True):
             rating_count,release_date,source_url,metadata_status,error,rank,chart_status,chart_date,top_n,chart_source_url)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (target["id"], now, *[metadata.get(f) for f in fields], status, error,
                 state["rank"], state["chart_status"], state["chart_date"], state["top_n"], state["chart_source_url"]))
+        if status == "success":
+            _save_listing_snapshot(conn, target["game_id"], target["platform"], target["country"], metadata, now, target=target)
         conn.commit()
     finally:
         conn.close()

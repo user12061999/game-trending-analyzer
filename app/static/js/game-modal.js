@@ -329,7 +329,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowRight') stepScreenshotLightbox(1);
 });
 
-async function openGameModal(gameId, chart = {}) {
+async function openGameModal(gameId, chart = {}, preview = false, review = false) {
   if (!gameId || gameId === 'undefined' || gameId === 'null') {
     showToast('Không tìm thấy thông tin tựa game này.');
     return;
@@ -364,6 +364,12 @@ async function openGameModal(gameId, chart = {}) {
     }
 
     const g = data.game;
+    renderGameDNA(data.dna);
+    setupGameplayClassifier(g, requestId, review);
+    if (review) {
+      const classifier = document.getElementById('gameplayClassifier');
+      classifier.parentElement.open = classifier.open = true;
+    }
     const stats = data.stats || {};
     const history = data.history || [];
 
@@ -372,6 +378,7 @@ async function openGameModal(gameId, chart = {}) {
       ranking_type:g.ranking_type, target_date:params.get('target_date') || g.snapshot_date};
     loadGameScreenshots(gameId, g, requestId);
     setupResearchNotes(g);
+    if (typeof loadUnifiedFootprint === 'function') loadUnifiedFootprint(gameId, g, requestId);
     document.getElementById('buildPlaytest').disabled = false;
     currentActiveModalGameTitle = g.title || '';
     currentActiveModalGamePlatform = g.platform || 'mobile';
@@ -382,7 +389,12 @@ async function openGameModal(gameId, chart = {}) {
     document.getElementById('deepseekGameHeading').textContent = `DeepSeek · ${g.title}`;
 
     document.getElementById('modalGameTitle').innerText = g.title;
-    document.getElementById('modalGameDeveloper').innerText = `Studio: ${g.developer || 'N/A'}`;
+    const devEl = document.getElementById('modalGameDeveloper');
+    if (devEl) {
+      devEl.innerHTML = g.developer
+        ? `Studio: <button type="button" onclick="openPublisherFromModal()" class="text-indigo-300 hover:text-indigo-200 underline cursor-pointer">${escHtml(g.developer)}</button>`
+        : 'Studio: N/A';
+    }
     const icon = document.getElementById('modalGameIcon');
     icon.hidden = !g.icon_url;
     if (g.icon_url) icon.src = g.icon_url;
@@ -431,6 +443,12 @@ async function openGameModal(gameId, chart = {}) {
     }).join('');
 
     lucide.createIcons();
+    if (preview && requestId === modalRequestId) {
+      const experiments = document.getElementById('modalExperiments');
+      experiments.open = true;
+      experiments.scrollIntoView({block: 'start'});
+      buildPlaytest();
+    }
   } catch (err) {
     if (requestId !== modalRequestId) return;
     loading.textContent = 'Không tải được hồ sơ game. Hãy đóng và mở lại.';

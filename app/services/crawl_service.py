@@ -52,6 +52,7 @@ class CrawlService:
                         and (not android_only or s["source_name"] == "android_feed")]
             if not selected:
                 self._monitor_if_needed()
+                self._refresh_aso_if_needed()
                 self.last_alerts = self._run_alerts(crawl_ok=True)
                 logger.info("Crawl (%s) skipped: all selected sources complete", reason)
                 self.last_run = {"reason": reason, "started_at": started.isoformat(timespec="seconds"),
@@ -60,6 +61,7 @@ class CrawlService:
             logger.info("Starting crawl (%s)", reason)
             result = self.orchestrator.run_full_crawl(countries=countries, sources=selected)
             self._monitor_if_needed(force=result.get("total_items", 0) > 0)
+            self._refresh_aso_if_needed()
             self.last_alerts = self._run_alerts(crawl_ok=result.get("total_items", 0) > 0)
             self.last_run = {
                 "reason": reason,
@@ -68,6 +70,19 @@ class CrawlService:
                 "total_items": result.get("total_items", 0),
                 "coverage": daily_coverage(countries),
             }
+            if result.get('total_items', 0) > 0:
+                try:
+                    from app.analytics.opportunity_radar import save_morning_report
+                    save_morning_report(started.date())
+                except Exception:
+                    logger.exception('Unable to save opportunity report')
+                try:
+                    from app.services import auto_research
+                    token = auto_research.claim()
+                    if token:
+                        auto_research.run(token)
+                except Exception:
+                    logger.exception('Auto research unavailable after crawl')
             return result
         except Exception as e:
             logger.error("Crawl (%s) failed: %s", reason, e)
@@ -109,6 +124,22 @@ class CrawlService:
             return refresh_watchlist()
         from app.analytics.personal_brief import save_daily_brief
         return save_daily_brief()
+
+    @staticmethod
+    def _refresh_aso_if_needed():
+        conn = get_db_connection()
+        try:
+            has_keywords = conn.execute("SELECT 1 FROM aso_keywords LIMIT 1").fetchone()
+        finally:
+            conn.close()
+        if not has_keywords:
+            return None
+        try:
+            from app.analytics.aso_keyword_tracker import refresh_all_keywords
+            return refresh_all_keywords(skip_if_done_today=True)
+        except Exception as exc:
+            logger.warning("ASO keyword auto-refresh failed: %s", exc)
+            return {"error": str(exc)}
 
     def send_daily_digest_if_needed(self) -> Optional[dict]:
         """08:00 safety net: sends today's digest only if no crawl has sent it yet."""

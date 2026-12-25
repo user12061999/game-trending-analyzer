@@ -13,8 +13,161 @@ window.addEventListener('click', (e) => {
   }
 });
 
+let pickRequest = 0;
+const planKey = 'research.prototypePlan.v1';
+const capacityInput = document.getElementById('pickCapacity');
+let prototypePlan = {capacity: 5, estimates: {}};
+try {
+  const saved = JSON.parse(localStorage.getItem(planKey));
+  if (saved?.estimates && Number.isInteger(saved.capacity) && saved.capacity > 0 && saved.capacity <= 3650) {
+    prototypePlan = saved;
+    capacityInput.value = saved.capacity;
+  }
+} catch { /* Storage may be disabled. Keep the in-memory plan. */ }
+
+function savePrototypePlan() {
+  try { localStorage.setItem(planKey, JSON.stringify(prototypePlan)); }
+  catch { showToast('Chỉ lưu được ước tính trong phiên này.'); }
+  loadResearchPicks();
+}
+
+capacityInput.onchange = () => {
+  if (!capacityInput.reportValidity()) {
+    capacityInput.value = prototypePlan.capacity;
+    return;
+  }
+  prototypePlan.capacity = capacityInput.valueAsNumber;
+  savePrototypePlan();
+};
+
+function renderOpportunities(data) {
+  const list = document.getElementById('opportunityList');
+  list.replaceChildren();
+  document.getElementById('opportunityStatus').textContent = data.items.length
+    ? `${data.date} · ${data.items.length}/${data.eligible} nhóm theo điểm game dẫn đầu, sau đó theo số đề xuất. Nhận diện ${data.identified}/${data.total} game Top 50. Mật độ quan sát trên mọi bảng có thể thấp do thiếu nhãn. Ý tưởng theo mẫu, ngân sách ${data.capacity} ngày công.`
+    : `${data.date} · Chưa có game vừa khớp bộ lọc vừa có cơ chế đã nhận diện.`;
+  data.items.forEach((item, index) => {
+    const lead = item.references[0];
+    const row = document.createElement('details');
+    row.className = 'rounded-lg bg-slate-900 p-3 space-y-2';
+    row.open = index === 0;
+    row.innerHTML = `<summary class="cursor-pointer"><b class="text-teal-300">${index+1}. ${escHtml(item.mechanic)}</b> · ${item.candidates} đề xuất · ${escHtml(lead.title)} · ${lead.opportunity_score}/100${lead.effort == null ? ' tạm tính' : ''}</summary>
+      <p>Cạnh tranh trong mẫu: ${item.count} game (${item.share}%) · ${item.studios} studio có tên · ${item.compared ? `${item.rising}/${item.compared} game tăng hạng so với hôm qua` : 'Thiếu mốc hôm qua'}.</p>
+      <p class="text-white"><b>Thử nghiệm:</b> ${escHtml(item.experiment)}</p>
+      <p><b>Unity:</b> ${escHtml(item.loop)}. ${escHtml(item.scope)}</p>
+      <p><b>Đo:</b> ${escHtml(item.metric)} · ${escHtml(lead.score_label)}${lead.effort == null ? '' : ` (${lead.effort} ngày công)`}</p>`;
+    for (const game of item.references) {
+      const p = document.createElement('p');
+      const link = designSource(game);
+      if (game.entry) link.textContent = link.textContent.replace('thiếu hạng hôm trước', 'vào Top 50');
+      p.append(link, ` · ${game.basis}`);
+      row.append(p);
+    }
+    const ai = document.createElement('button');
+    ai.className = 'rounded-lg bg-cyan-900 text-white px-3 py-2';
+    ai.textContent = 'Mở phân tích DeepSeek cho game dẫn đầu';
+    ai.onclick = async () => {
+      await openGameModal(lead.game_id, lead);
+      if (currentActiveModalGame?.game_id !== lead.game_id) return;
+      const topic = document.getElementById('deepseekTopic');
+      topic.value = 'unity_opportunity';
+      topic.scrollIntoView({block:'center'});
+      topic.focus({preventScroll:true});
+    };
+    row.append(ai);
+    list.append(row);
+  });
+}
+
+async function loadResearchPicks(offset = 0) {
+  const id = ++pickRequest;
+  const grid = document.getElementById('researchPicks');
+  const status = document.getElementById('pickStatus');
+  const prev = document.getElementById('prevPicks');
+  const next = document.getElementById('nextPicks');
+  prev.disabled = next.disabled = true;
+  const params = new URLSearchParams({target_date: document.getElementById('targetDate').value,
+    mechanic: document.getElementById('pickMechanic').value,
+    country: document.getElementById('pickCountry').value, signal: document.getElementById('pickSignal').value, limit: 3, offset});
+  grid.replaceChildren();
+  if (!offset) {
+    params.set('include_opportunities', 'true');
+    document.getElementById('opportunityList').replaceChildren();
+    document.getElementById('opportunityStatus').textContent = 'Đang tổng hợp tín hiệu…';
+  }
+  status.textContent = 'Đang đối chiếu bảng xếp hạng…';
+  try {
+    const res = await fetch(`/api/signals/research-picks?${params}`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(prototypePlan)
+    });
+    if (!res.ok) throw new Error(res.status);
+    const {games, total, days, opportunities} = await res.json();
+    if (id !== pickRequest) return;
+    if (opportunities) renderOpportunities(opportunities);
+    prev.disabled = offset === 0;
+    next.disabled = offset + games.length >= total;
+    prev.onclick = () => loadResearchPicks(offset - 3);
+    next.onclick = () => loadResearchPicks(offset + 3);
+    status.textContent = `${days[0]} → ${days[6]} · ` + (total ? `Game ${offset+1}–${offset+games.length} trong ${total} đề xuất` : 'Chưa đủ dữ liệu hoặc không có game khớp bộ lọc.');
+    for (const game of games) {
+      const card = document.createElement('article');
+      card.className = 'glass-card rounded-2xl p-4 space-y-3 min-w-0 text-xs border border-slate-700';
+      const platform = {pc_steam:'Steam',mobile_appstore:'iOS',mobile_googleplay:'Android'}[game.platform] || game.platform;
+      const chart = {top_free:'Miễn phí',top_grossing:'Doanh thu',most_played:'Chơi nhiều'}[game.ranking_type] || game.ranking_type;
+      const reasons = [game.entry ? 'Vào Top 50' : `↑ ${game.gain} bậc`, game.streak >= 2 && `Tăng ${game.streak} ngày liền`,
+        game.markets.length > 1 && game.markets.join(' / ').toUpperCase()].filter(Boolean);
+      const breakdown = game.score_breakdown || {};
+      card.innerHTML = `<div class="flex gap-3 items-center"><div class="min-w-0 flex-1">
+        <h3 class="text-white font-bold text-sm truncate" title="${escHtml(game.title)}">${escHtml(game.title)}</h3>
+        <p class="text-slate-400 mt-1">${escHtml(`${platform} · ${game.country.toUpperCase()} · ${chart}`)}</p></div>
+        <div class="text-right"><b class="text-xl text-white">${game.opportunity_score}</b><small class="block text-slate-500">/100</small></div></div>
+        <div class="flex items-center justify-between gap-2"><span class="rounded-full px-2 py-1 bg-indigo-500/15 text-indigo-200 font-semibold">${escHtml(game.score_label || 'Ưu tiên nghiên cứu')}</span><b class="text-slate-300">#${game.rank}</b></div>
+        <p class="text-teal-300">${escHtml(game.mechanics.join(' / '))} <span class="text-slate-400">${escHtml(game.basis)}</span></p>
+        <p class="text-emerald-300 font-semibold">${escHtml(reasons.join(' · '))}</p>
+        ${game.early ? `<div class="rounded-lg bg-cyan-950/60 p-2 leading-relaxed text-cyan-200">
+          <b>Xu hướng sớm</b> · ${game.gain_2d >= 5 ? `+${game.gain_2d} bậc sau 2 ngày` : `Tăng tại ${game.markets.length} thị trường`}
+          <p>Cách Top 10 ${game.rank - 10} bậc · Đã kiểm tra đủ Top 10: ${game.top10_days}/7 ngày</p></div>` : ''}
+        <details class="text-slate-400"><summary class="cursor-pointer">Điểm prototype${game.effort == null ? ' tạm tính' : ''}</summary><p class="mt-1">Đà tăng ${breakdown.momentum}/30 · Độ bền ${breakdown.consistency}/20 · Thị trường ${breakdown.market_breadth}/15 · Vị trí ${breakdown.position}/10 · Khả thi ${breakdown.prototype_fit}/25${game.effort == null ? ' (mặc định)' : ''}</p></details>
+        <form class="flex flex-wrap items-center gap-2 text-slate-300">
+          <label>Ước tính (ngày công) <input type="number" min="1" max="3650" placeholder="–" value="${game.effort ?? ''}" class="w-16 rounded-lg bg-slate-900 p-2 text-white"></label>
+          <button class="rounded-lg bg-slate-800 px-3 py-2 text-cyan-200">Lưu</button>
+        </form>
+        <div class="grid grid-cols-7 gap-1 text-center tabular-nums">${game.ranks.map((rank,i) => `<div title="${days[i]}" class="rounded-lg py-1 ${i===6?'bg-indigo-600 text-white':'bg-slate-900 text-slate-300'}"><small>${days[i].slice(-2)}/${days[i].slice(5,7)}</small><br><b>${rank || '–'}</b></div>`).join('')}</div>
+        <div class="flex gap-2"><button class="rounded-lg bg-slate-800 px-3 py-2">Hồ sơ</button>
+        <button class="flex-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 py-2 font-semibold text-white">Nghiên cứu & chơi thử</button></div>`;
+      if (/^https:\/\//i.test(game.icon_url)) {
+        const icon = new Image();
+        icon.className = 'w-11 h-11 rounded-xl object-cover';
+        icon.alt = '';
+        icon.onerror = () => icon.remove();
+        icon.src = game.icon_url;
+        card.firstElementChild.prepend(icon);
+      }
+      const form = card.querySelector('form');
+      form.onsubmit = event => {
+        event.preventDefault();
+        const input = form.querySelector('input');
+        const key = `${game.platform}:${game.game_id}`;
+        if (input.value) prototypePlan.estimates[key] = input.valueAsNumber;
+        else delete prototypePlan.estimates[key];
+        savePrototypePlan();
+        showToast('Đã cập nhật điểm và xếp lại danh sách.');
+      };
+      const [profile, prototype] = card.lastElementChild.querySelectorAll('button');
+      profile.onclick = () => openGameModal(game.game_id, game);
+      prototype.onclick = () => openGameModal(game.game_id, game, true);
+      grid.append(card);
+    }
+  } catch (error) {
+    if (id === pickRequest) status.textContent = 'Không tải được danh sách. Hãy thử chọn lại ngày hoặc bộ lọc.';
+    if (id === pickRequest && !offset) document.getElementById('opportunityStatus').textContent = status.textContent;
+  }
+}
+
 // Load Overview Data
 async function loadOverview() {
+  loadResearchPicks();
+  loadDesignRadar();
   const requestId = ++overviewRequestId;
   const date = document.getElementById('targetDate').value;
   try {

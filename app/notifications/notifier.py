@@ -38,6 +38,8 @@ DEFAULT_CONFIG = {
     # Crawl / data-source failure alerts
     "enable_health_alerts": True,
     "enable_watchlist_alerts": False,
+    "enable_aso_alerts": True,
+    "aso_rank_threshold": 3,
     # Weekly genre trend digest (0 = Monday ... 6 = Sunday)
     "enable_weekly_digest": True,
     "weekly_digest_weekday": 0

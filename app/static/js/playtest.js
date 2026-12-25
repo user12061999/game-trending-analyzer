@@ -415,7 +415,14 @@ function renderPlaytest(r) {
   const generate = () => {
     const mode = select.value;
     const [, loop, pacing, test] = playtestModes[mode];
-    output.querySelector('#playtestPlan').innerHTML = `<b class="text-indigo-200">Thiết kế thử nghiệm · ${loop}</b><p>${pacing}</p><p>${test}</p>`;
+    const offer = {
+      prism: 'gợi ý một cặp sau ba lần lật sai',
+      garden: 'nhân đôi sản lượng sau lần thu hoạch đầu tiên',
+      orbit: 'chơi tiếp một lần sau khi hết giờ'
+    }[mode];
+    output.querySelector('#playtestPlan').innerHTML = `<b class="text-indigo-200">Thiết kế thử nghiệm · ${loop}</b><p>${pacing}</p><p>${test}</p>
+      <b class="block text-indigo-200">Giả thuyết kiếm tiền cho prototype</b>
+      <p>Thử cho người chơi chọn xem quảng cáo để ${offer}. Đo tỷ lệ chọn xem. So sánh tỷ lệ bắt đầu ván tiếp theo với nhóm không nhận đề nghị này.</p>`;
     frame.srcdoc = playtestPage(mode, r.seed, true);
   };
   function download(content, type, filename) {

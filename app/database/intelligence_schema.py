@@ -2,7 +2,17 @@
 
 
 def init_intelligence_schema(conn):
+    from app.services.gameplay_scans import init_scan_cache
+    init_scan_cache(conn)
     conn.executescript("""
+        CREATE TABLE IF NOT EXISTS auto_research (
+            id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL DEFAULT 0,
+            day TEXT DEFAULT '', used INTEGER DEFAULT 0, state TEXT DEFAULT 'idle',
+            run_id TEXT DEFAULT '', updated REAL DEFAULT 0, title TEXT DEFAULT '',
+            total INTEGER DEFAULT 0, done INTEGER DEFAULT 0, found INTEGER DEFAULT 0,
+            errors INTEGER DEFAULT 0, attempted TEXT DEFAULT '[]'
+        );
+        INSERT OR IGNORE INTO auto_research(id) VALUES(1);
         CREATE TABLE IF NOT EXISTS game_research_notes (
             id INTEGER PRIMARY KEY, game_id TEXT NOT NULL, platform TEXT NOT NULL,
             country TEXT NOT NULL, observed_on TEXT NOT NULL, topic TEXT NOT NULL,
@@ -103,6 +113,71 @@ def init_intelligence_schema(conn):
         CREATE TABLE IF NOT EXISTS radar_refresh_runs (
             id INTEGER PRIMARY KEY, finished_at TEXT NOT NULL, total_games INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS aso_keywords (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            keyword TEXT NOT NULL,
+            platform TEXT NOT NULL,
+            country TEXT NOT NULL,
+            target_game_id TEXT DEFAULT '',
+            created_at TEXT NOT NULL,
+            UNIQUE(keyword, platform, country)
+        );
+        CREATE TABLE IF NOT EXISTS aso_keyword_ranks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            keyword_id INTEGER NOT NULL,
+            snapshot_date TEXT NOT NULL,
+            rank INTEGER NOT NULL,
+            game_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            developer TEXT DEFAULT '',
+            icon_url TEXT DEFAULT '',
+            store_url TEXT DEFAULT '',
+            source_url TEXT DEFAULT '',
+            collected_at TEXT NOT NULL,
+            UNIQUE(keyword_id, snapshot_date, game_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_aso_kw_ranks ON aso_keyword_ranks(keyword_id, snapshot_date, rank);
+        CREATE TABLE IF NOT EXISTS game_links (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ios_game_id TEXT DEFAULT '',
+            android_game_id TEXT DEFAULT '',
+            steam_game_id TEXT DEFAULT '',
+            label TEXT DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ad_creatives (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            game_id TEXT DEFAULT '',
+            game_title TEXT NOT NULL,
+            network TEXT NOT NULL,
+            format TEXT NOT NULL,
+            ad_url TEXT DEFAULT '',
+            media_url TEXT DEFAULT '',
+            hook_text TEXT DEFAULT '',
+            cta_text TEXT DEFAULT '',
+            observed_on TEXT NOT NULL,
+            source_url TEXT NOT NULL,
+            notes TEXT DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_ad_creatives_game ON ad_creatives(game_id, observed_on DESC);
+        CREATE TABLE IF NOT EXISTS store_listing_snapshots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            game_id TEXT NOT NULL,
+            platform TEXT NOT NULL,
+            country TEXT NOT NULL,
+            observed_at TEXT NOT NULL,
+            title TEXT DEFAULT '',
+            version TEXT DEFAULT '',
+            icon_url TEXT DEFAULT '',
+            screenshots_hash TEXT DEFAULT '',
+            screenshots_json TEXT DEFAULT '[]',
+            release_notes TEXT DEFAULT '',
+            iap_summary TEXT DEFAULT '',
+            price_str TEXT DEFAULT '',
+            source_url TEXT DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_listing_snaps_game ON store_listing_snapshots(game_id, platform, country, id DESC);
     """)
     columns = {r[1] for r in conn.execute("PRAGMA table_info(game_events)")}
     for name, declaration in (("event_key", "TEXT"), ("platform", "TEXT"), ("country", "TEXT"),

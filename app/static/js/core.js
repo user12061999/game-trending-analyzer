@@ -119,7 +119,11 @@ let currentCategoryKey = 'market';
 // Optional generators remain available without crowding the market workflow.
 const optionalMarketTabs = CATEGORIES.market.tabs.filter(t => ['hybridlab', 'blueocean'].includes(t.id));
 CATEGORIES.market.tabs = CATEGORIES.market.tabs.filter(t => !['hybridlab', 'blueocean'].includes(t.id));
-CATEGORIES.market.tabs.push({ id: 'research', name: 'Nghiên Cứu Đa Thị Trường', icon: 'globe' },
+CATEGORIES.market.tabs.push(
+  { id: 'publishers', name: 'Top Publishers', icon: 'building-2', badge: 'ST' },
+  { id: 'movers', name: 'Biến Động Top Charts', icon: 'arrow-up-down', badge: 'ST' },
+  { id: 'asotracker', name: 'ASO Keyword Tracker', icon: 'key-round', badge: 'ST' },
+  { id: 'research', name: 'Nghiên Cứu Đa Thị Trường', icon: 'globe' },
   { id: 'report', name: 'Báo Cáo Ngày / Tuần', icon: 'file-bar-chart' },
   { id: 'intelligence', name: 'Đối Thủ & Nghiên Cứu', icon: 'binoculars' });
 CATEGORIES.tools = { key: 'tools', name: 'Công Cụ Thử Nghiệm', activeClass: 'bg-purple-700 text-white',
@@ -292,7 +296,7 @@ function switchTab(tabId, syncCategory = true) {
   if (tabId === 'pc') loadPCRankings();
   if (tabId === 'mobile') loadMobileRankings();
   if (tabId === 'radar') loadRadarUpcoming();
-  if (tabId === 'creatives') loadCreativeSpy();
+  if (tabId === 'creatives') { loadCreativeSpy(); if (typeof loadAdCreatives === 'function') loadAdCreatives(); }
   if (tabId === 'simulator') initSimulatorTab();
   if (tabId === 'blueocean') loadBlueOceanRadar();
   if (tabId === 'asolab') loadAsoVisualLab();
@@ -326,5 +330,8 @@ function switchTab(tabId, syncCategory = true) {
   if (tabId === 'report') loadMarketReport();
   if (tabId === 'research') initResearchTab();
   if (tabId === 'intelligence') initIntelligence();
+  if (tabId === 'publishers' && typeof loadTopPublishers === 'function') loadTopPublishers();
+  if (tabId === 'movers' && typeof loadMoversMatrix === 'function') loadMoversMatrix();
+  if (tabId === 'asotracker' && typeof initAsoTrackerTab === 'function') initAsoTrackerTab();
   if (tabId === 'logs') loadCrawlLogs();
 }
