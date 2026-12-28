@@ -39,15 +39,15 @@ def test_top_publishers_and_portfolio_deduplicate_and_exclude_search(insert):
 def test_movers_matrix_splits_gainers_losers_newcomers(insert):
     today = days_ago(0)
     gainer = make_record("ios_g", 4, today, title="Climber")
-    gainer["rank_change_day"] = 19
     loser = make_record("ios_l", 35, today, title="Dropper")
-    loser["rank_change_day"] = -14
     newcomer = make_record("ios_n", 2, today, title="Newcomer")
     newcomer["is_new_entry"] = 1
     # Search results should be excluded
     gp = make_record("gp_x", 1, today, platform="mobile_googleplay", title="GP Search")
     gp["rank_change_day"] = 40
-    insert([gainer, loser, newcomer, gp])
+    insert([make_record('ios_g', 23, days_ago(1)), make_record('ios_l', 21, days_ago(1)),
+            make_record('gp_x', 41, days_ago(1), platform='mobile_googleplay'),
+            gainer, loser, newcomer, gp])
 
     res = sensortower_intel.get_movers_matrix(target_date=today.isoformat())
     assert [x["game_id"] for x in res["gainers"]] == ["ios_g"]

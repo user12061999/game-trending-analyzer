@@ -96,6 +96,7 @@
   <main class="max-w-7xl mx-auto px-6 py-6 flex-1 w-full space-y-6">
 
     <!-- KPI Metric Cards -->
+    <p id="snapshotCoverage" class="text-xs text-slate-400" role="status" aria-live="polite"></p>
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <!-- Card 1: Total Tracked -->
       <div class="glass-card rounded-2xl p-4 flex items-center justify-between border-l-4 border-indigo-500">
@@ -125,7 +126,7 @@
       <!-- Card 3: Top Breakout -->
       <div class="glass-card rounded-2xl p-4 flex items-center justify-between border-l-4 border-pink-500">
         <div>
-          <p class="text-xs font-medium text-slate-400">Hiện Tượng Bùng Nổ Hôm Nay</p>
+          <p class="text-xs font-medium text-slate-400">Game tăng hạng mạnh nhất</p>
           <h3 id="statBreakoutGame" class="text-lg font-bold text-white mt-1 truncate max-w-[160px]">--</h3>
           <p id="statBreakoutDelta" class="text-xs text-pink-400 font-semibold mt-0.5">+-- bậc so với hôm qua</p>
         </div>
@@ -342,7 +343,7 @@
                 <th class="py-3 px-4">Giá</th>
                 <th class="py-3 px-4">Người Chơi (CCU)</th>
                 <th class="py-3 px-4 text-emerald-400">Doanh Thu Ước Tính ($)</th>
-                <th class="py-3 px-4">Biến Động (DoD)</th>
+                <th class="py-3 px-4">Biến động hạng</th>
                 <th class="py-3 px-4 text-center">Thao Tác</th>
               </tr>
             </thead>
@@ -413,7 +414,7 @@
                 <th class="py-3 px-4">Nền Tảng</th>
                 <th class="py-3 px-4">Đánh Giá</th>
                 <th class="py-3 px-4 text-emerald-400">Doanh Thu Ước Tính ($)</th>
-                <th class="py-3 px-4">Biến Động (DoD)</th>
+                <th class="py-3 px-4">Biến động hạng</th>
                 <th class="py-3 px-4 text-center">Thao Tác</th>
               </tr>
             </thead>
@@ -516,7 +517,7 @@
             <i data-lucide="zap" class="w-5 h-5 text-pink-500"></i>
             Radar Phát Hiện Hiện Tượng Bùng Nổ
           </h2>
-          <p class="text-xs text-slate-400 mt-0.5">Tập hợp các game có thứ hạng tăng vọt hoặc tân binh mới lọt vào Top</p>
+          <p class="text-xs text-slate-400 mt-0.5">Game tăng hạng so với ngày liền trước hoặc lần đầu được ghi nhận trên từng bảng xếp hạng.</p>
         </div>
         <button onclick="loadBreakoutRadar()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">
           Làm mới Radar
@@ -640,9 +641,9 @@
         <div>
           <h2 class="text-base font-bold text-white flex items-center gap-2">
             <i data-lucide="arrow-up-down" class="w-5 h-5 text-emerald-400"></i>
-            Top Charts Movers Matrix (Tăng Mạnh · Rớt Mạnh · Tân Binh)
+            Biến động bảng xếp hạng
           </h2>
-          <p id="moversMetaNote" class="text-xs text-slate-400 mt-0.5">So sánh biến động 24h trên các bảng xếp hạng chính thức.</p>
+          <p id="moversMetaNote" class="text-xs text-slate-400 mt-0.5">So sánh thứ hạng giữa hai ngày liên tiếp.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 text-xs">
           <select id="moversPlatform" onchange="loadMoversMatrix()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
@@ -676,7 +677,7 @@
           <div id="moversLosersList" class="space-y-2"></div>
         </div>
         <div class="glass-card p-4 rounded-2xl border border-indigo-500/30 space-y-3">
-          <h3 class="text-sm font-bold text-indigo-400 flex items-center gap-1.5">✨ Tân Binh Mới Lọt Top (Newcomers)</h3>
+          <h3 class="text-sm font-bold text-indigo-400 flex items-center gap-1.5">✨ Lần đầu ghi nhận trên bảng</h3>
           <div id="moversNewcomersList" class="space-y-2"></div>
         </div>
       </div>
@@ -4356,7 +4357,7 @@
               <input type="checkbox" id="alertEnableBreakout" class="rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-0">
               <span class="text-slate-300">Bắn thông báo khẩn cấp khi có game tăng vọt thứ hạng ≥</span>
               <input type="number" id="alertThreshold" value="15" min="5" max="50" class="w-16 bg-slate-950 border border-slate-700 rounded px-2 py-0.5 text-center text-white">
-              <span class="text-slate-400">bậc trong 24 giờ, không báo lại cùng game trong</span>
+              <span class="text-slate-400">bậc so với ngày liền trước, không báo lại cùng game trong</span>
               <input type="number" id="alertCooldownDays" value="3" min="1" max="30" class="w-16 bg-slate-950 border border-slate-700 rounded px-2 py-0.5 text-center text-white">
               <span class="text-slate-400">ngày</span>
             </label>

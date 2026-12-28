@@ -7,5 +7,8 @@ document.addEventListener('DOMContentLoaded', () => {
     loadOverview();
     loadPCRankings();
     loadMobileRankings();
+    if (currentTabId === 'breakouts') loadBreakoutRadar();
+    if (currentTabId === 'movers') loadMoversMatrix();
+    if (currentTabId === 'report') loadMarketReport();
   });
 });

@@ -5,6 +5,21 @@ from datetime import date
 from app.config import DEFAULT_CRAWL_COUNTRIES
 from app.database.db import get_db_connection
 
+SAMPLE_TYPES = ("search_free", "search_grossing", "activity")
+
+
+def chart_run_status(source, row):
+    """A non-empty discovery sample is collected even if it has fewer than N rows."""
+    if not row or (source.get("config_hash") and source["config_hash"] != row["config_hash"]):
+        return "missing"
+    if row["status"] != "success":
+        return "failed"
+    if row["items_count"] <= 0 or row["top_n"] != source["top_n"]:
+        return "partial"
+    if row["is_complete"] or source["ranking_type"] in SAMPLE_TYPES:
+        return "complete"
+    return "partial"
+
 
 def expected_sources(countries=None):
     requested_countries = countries
@@ -39,17 +54,7 @@ def daily_coverage(countries=None, target_date=None):
             row = conn.execute("""SELECT * FROM chart_runs WHERE platform=? AND country=? AND ranking_type=?
                 AND snapshot_date=? AND source_name=? ORDER BY collected_at DESC,id DESC LIMIT 1""",
                 (source["platform"], source["country"], source["ranking_type"], day, source["source_name"])).fetchone()
-            status = "missing"
-            if row and source.get("config_hash") and source["config_hash"] != row["config_hash"]:
-                status = "missing"
-            elif row:
-                if row["status"] != "success":
-                    status = "failed"
-                elif row["items_count"] > 0 and row["top_n"] == source["top_n"] and (row["is_complete"] or source["ranking_type"] in ("search_free", "search_grossing", "activity")):
-                    status = "complete"
-                else:
-                    status = "partial"
-            source.update(status=status, items_count=row["items_count"] if row else 0,
+            source.update(status=chart_run_status(source, row), items_count=row["items_count"] if row else 0,
                           last_attempt=row["collected_at"] if row else None,
                           error=row["error_message"] if row else None)
     finally:

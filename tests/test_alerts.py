@@ -38,14 +38,50 @@ def test_no_channel_sends_nothing(temp_db, tmp_path, monkeypatch):
 
 def test_breakout_alert_has_cooldown(notif, insert):
     rec = make_record("hot", 2, days_ago(0), title="Hot <Game> & Co")
-    rec["rank_change_day"] = 30
-    insert([rec])
+    insert([make_record("hot", 32, days_ago(1)), rec])
     eng = AlertEngine(notif)
     cfg = notif.get_config()
     assert eng.send_breakout_alerts(cfg)["sent"] == 1
     assert eng.send_breakout_alerts(cfg)["sent"] == 0  # within cooldown
     tg = [m for m in notif.sent if "CẢNH BÁO HIỆN TƯỢNG" in m][0]
     assert "Hot &lt;Game&gt; &amp; Co" in tg  # escaped for Telegram HTML
+    assert days_ago(1).isoformat() in tg and days_ago(0).isoformat() in tg
+
+
+def test_alerts_do_not_replay_old_data_or_consume_digest_on_search_only_day(notif, insert, today):
+    insert([make_record('old', 36, days_ago(2)), make_record('old', 1, days_ago(1))])
+    eng = AlertEngine(notif)
+    cfg = notif.get_config()
+    assert eng.send_breakout_alerts(cfg)['candidates'] == 0
+    assert not eng.send_daily_digest(cfg)['sent']
+    insert([make_record('search', 1, today, platform='mobile_googleplay', ranking_type='search_free')])
+    assert not eng.send_daily_digest(cfg)['sent']
+    assert not notif.sent and not eng.recent_alerts()
+    insert([make_record('fresh', 1, today)])
+    assert eng.send_daily_digest(cfg)['sent']
+
+
+def test_gap_does_not_alert_even_with_a_legacy_delta(notif, insert, today):
+    insert([make_record('g', 44, days_ago(6)), dict(make_record('g', 3, today), rank_change_day=41),
+            make_record('g', 49, days_ago(1), country='vn'),
+            make_record('g', 46, days_ago(1), ranking_type='top_free')])
+    eng = AlertEngine(notif)
+    assert eng.send_breakout_alerts(notif.get_config()) == {'sent': 0, 'candidates': 0}
+    assert not notif.sent
+
+
+def test_partial_chart_triggers_health_instead_of_rank_alert(notif, insert, today):
+    from app.services.chart_sources import record_chart_run
+
+    rec = make_record('hot', 1, today)
+    insert([make_record('hot', 32, days_ago(1)), rec])
+    record_chart_run([rec], rec['platform'], rec['country'], rec['ranking_type'], 50)
+    eng = AlertEngine(notif)
+    cfg = notif.get_config()
+    assert not eng.send_daily_digest(cfg)['sent']
+    assert eng.send_breakout_alerts(cfg)['candidates'] == 0
+    assert eng.check_health(cfg)['sent']
+    assert len(notif.sent) == 1 and 'THIẾU' in notif.sent[0]
 
 
 def test_daily_digest_once_per_day(notif, insert):

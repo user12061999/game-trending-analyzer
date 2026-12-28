@@ -56,6 +56,8 @@ def init_db():
     CREATE INDEX IF NOT EXISTS idx_snapshots_game
     ON snapshots(game_id, platform);
     """)
+    cursor.execute("""CREATE INDEX IF NOT EXISTS idx_snapshots_chart_date
+        ON snapshots(platform, country, ranking_type, period_type, snapshot_date)""")
 
     # Preserve legacy values, but mark their provenance before analytics can use them.
     snapshot_cols = {r[1] for r in cursor.execute("PRAGMA table_info(snapshots)").fetchall()}

@@ -204,6 +204,8 @@ class AlertNotifier:
             target_date = self.analyzer.get_latest_snapshot_date()
 
         overview = self.analyzer.get_market_overview(target_date)
+        if not overview["chart_coverage"]["usable_entries"]:
+            return {"status": "skipped", "message": f"Chưa có bảng xếp hạng đủ dữ liệu ngày {target_date}."}
 
         # Discord formatting
         discord_fields = []
@@ -227,7 +229,7 @@ class AlertNotifier:
             top_m = overview["top_mobile_grossing"][0]
             discord_fields.append({
                 "name": "📱 Đỉnh Bảng Mobile Grossing",
-                "value": f"**{top_m.get('title')}** (Rank #1 {top_m.get('country', '').upper()})\nStudio: {top_m.get('developer', 'N/A')}",
+                "value": f"**{top_m.get('title')}** (Rank #{top_m['rank']} {top_m.get('country', '').upper()})\nStudio: {top_m.get('developer', 'N/A')}",
                 "inline": False
             })
 
@@ -279,13 +281,13 @@ class AlertNotifier:
 
         threshold = config.get("breakout_threshold", 15)
         delta = game.get("rank_change_day", 0) or 0
-        if delta < threshold:
+        if delta < threshold or not game.get('snapshot_date') or not game.get('previous_snapshot_date'):
             return False
 
         title = f"🚀 CẢNH BÁO BREAKOUT: {game.get('title')} (+{delta} bậc!)"
         desc = (
             f"Tựa game **{game.get('title')}** vừa có bước nhảy vọt thứ hạng dữ dội trên **{game.get('platform')}**!\n"
-            f"• Rank mới: **#{game.get('rank')}** (Tăng +{delta} bậc so với hôm qua)\n"
+            f"• {game['previous_snapshot_date']} → {game['snapshot_date']} · +{delta} bậc, đạt **#{game.get('rank')}**\n"
             f"• Thể loại: **{game.get('genre', 'N/A')}**\n"
             f"• Studio: **{game.get('developer', 'N/A')}**"
         )
@@ -305,7 +307,7 @@ class AlertNotifier:
             tg_text = (
                 f"🚀 <b>CẢNH BÁO HIỆN TƯỢNG BÙNG NỔ</b>\n\n"
                 f"Tựa game <b>{_e(game.get('title'))}</b> vừa tăng vọt <b>+{delta}</b> bậc trên bảng xếp hạng!\n"
-                f"• Rank hiện tại: <b>#{game.get('rank')}</b>\n"
+                f"• {_e(game['previous_snapshot_date'])} → {_e(game['snapshot_date'])} · <b>#{game.get('rank')}</b>\n"
                 f"• Nền tảng: <code>{_e(game.get('platform'))} · {_e(game.get('country', ''))}</code>\n"
                 f"• Thể loại: {_e(game.get('genre', 'N/A'))}\n\n"
                 f"👉 <a href='{_e(game.get('store_url') or DASHBOARD_URL)}'>Mở trang Game</a>"

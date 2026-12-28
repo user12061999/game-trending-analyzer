@@ -4,6 +4,7 @@ import sqlite3
 from typing import List, Dict, Any, Optional
 from datetime import datetime, date, timedelta
 from app.database.db import get_db_connection, is_game_in_watchlist
+from app.database.rank_changes import RANKED_SNAPSHOTS, chart_usable_sql
 from app.analytics.revenue_estimator import RevenueEstimator
 from app.data_quality import OFFICIAL_RANK_SQL, SEARCH_TYPES, public_snapshot, can_estimate
 
@@ -77,57 +78,69 @@ class TrendAnalyzer:
         conn = get_db_connection()
         cursor = conn.cursor()
 
-        # Total games tracked on this date
-        cursor.execute("SELECT COUNT(DISTINCT game_id) as total FROM snapshots WHERE snapshot_date = ?", (target_date,))
-        total_tracked = cursor.fetchone()["total"]
-        cursor.execute("SELECT COUNT(*) AS records, SUM(CASE WHEN rank_source IN ('official_chart','external_chart') THEN 1 ELSE 0 END) AS chart_entries FROM snapshots WHERE snapshot_date = ?", (target_date,))
+        cursor.execute(f"""SELECT COUNT(DISTINCT game_id) AS total, COUNT(*) AS records,
+            COUNT(CASE WHEN {OFFICIAL_RANK_SQL} THEN 1 END) AS chart_entries
+            FROM snapshots WHERE snapshot_date = ? AND period_type = 'daily'""", (target_date,))
         counts = dict(cursor.fetchone())
 
         # Platform count breakdown
         cursor.execute("""
         SELECT platform, COUNT(DISTINCT game_id) as count
         FROM snapshots 
-        WHERE snapshot_date = ? 
+        WHERE snapshot_date = ? AND period_type = 'daily'
         GROUP BY platform
         """, (target_date,))
         platform_counts = {row["platform"]: row["count"] for row in cursor.fetchall()}
 
-        # Top Rising / Breakout Games (Rank surge > 0, sorted by rank_change_day DESC)
-        cursor.execute("""
-        SELECT game_id, title, developer, platform, country, ranking_type, rank, rank_change_day, icon_url, genre
-        FROM snapshots
-        WHERE snapshot_date = ? AND rank_change_day > 0 AND rank_source IN ('official_chart','external_chart')
+        # Report coverage separately so an empty list is not mistaken for a quiet market.
+        cursor.execute(f"""SELECT MAX(snapshot_date) AS latest_chart_date FROM snapshots
+            WHERE {OFFICIAL_RANK_SQL} AND period_type = 'daily'""")
+        latest_chart_date = cursor.fetchone()[0]
+        cursor.execute(f"""SELECT MAX(snapshot_time) AS last_observed_at,
+            SUM({chart_usable_sql('s')}) AS usable_entries, COUNT(rank_change_day) AS comparable_entries
+            FROM {RANKED_SNAPSHOTS} AS s
+            WHERE snapshot_date = ? AND period_type = 'daily' AND {OFFICIAL_RANK_SQL}""", (target_date,))
+        coverage = dict(cursor.fetchone())
+        coverage['usable_entries'] = coverage['usable_entries'] or 0
+        coverage.update(latest_chart_date=latest_chart_date, today=date.today().isoformat())
+
+        cursor.execute(f"""
+        SELECT game_id, title, developer, platform, country, ranking_type, rank, rank_change_day,
+               snapshot_date, previous_snapshot_date, icon_url, genre
+        FROM {RANKED_SNAPSHOTS}
+        WHERE snapshot_date = ? AND period_type = 'daily' AND rank_change_day > 0 AND {OFFICIAL_RANK_SQL}
         ORDER BY rank_change_day DESC
         LIMIT 6
         """, (target_date,))
         rising_games = [dict(row) for row in cursor.fetchall()]
 
-        # Top New Entries (Games that entered top ranks for the first time)
-        cursor.execute("""
+        # First observations within this chart's available history.
+        cursor.execute(f"""
         SELECT game_id, title, developer, platform, country, ranking_type, rank, icon_url, genre
-        FROM snapshots
-        WHERE snapshot_date = ? AND is_new_entry = 1 AND rank_source IN ('official_chart','external_chart')
+        FROM {RANKED_SNAPSHOTS}
+        WHERE snapshot_date = ? AND period_type = 'daily' AND is_new_entry = 1 AND {OFFICIAL_RANK_SQL}
         ORDER BY rank ASC
         LIMIT 6
         """, (target_date,))
         new_entries = [dict(row) for row in cursor.fetchall()]
 
         # Top Steam CCU (Current Concurrent Users)
-        cursor.execute("""
+        cursor.execute(f"""
         SELECT *
-        FROM snapshots
-        WHERE snapshot_date = ? AND platform = 'pc_steam' AND ranking_type = 'most_played'
+        FROM {RANKED_SNAPSHOTS} AS s
+        WHERE snapshot_date = ? AND period_type = 'daily' AND platform = 'pc_steam' AND ranking_type = 'most_played'
+          AND {OFFICIAL_RANK_SQL} AND {chart_usable_sql('s')}
         ORDER BY player_count DESC
         LIMIT 5
         """, (target_date,))
         top_steam_ccu = [self.enrich_record_with_estimates(dict(row)) for row in cursor.fetchall()]
 
         # Top Mobile Grossing Global/US
-        cursor.execute("""
+        cursor.execute(f"""
         SELECT *
-        FROM snapshots
-        WHERE snapshot_date = ? AND ranking_type IN ('top_grossing','external_top_grossing')
-          AND country = ? AND platform = ? AND rank_source IN ('official_chart','external_chart')
+        FROM {RANKED_SNAPSHOTS} AS s
+        WHERE snapshot_date = ? AND period_type = 'daily' AND ranking_type IN ('top_grossing','external_top_grossing')
+          AND country = ? AND platform = ? AND {OFFICIAL_RANK_SQL} AND {chart_usable_sql('s')}
         ORDER BY rank ASC
         LIMIT 5
         """, (target_date, country, mobile_platform))
@@ -137,10 +150,11 @@ class TrendAnalyzer:
 
         return {
             "target_date": target_date,
-            "total_tracked": total_tracked,
+            "chart_coverage": coverage,
+            "total_tracked": counts["total"],
             "snapshot_records": counts["records"],
-            "chart_entries": counts["chart_entries"] or 0,
-            "discovery_entries": counts["records"] - (counts["chart_entries"] or 0),
+            "chart_entries": counts["chart_entries"],
+            "discovery_entries": counts["records"] - counts["chart_entries"],
             "mobile_chart": {"country": country, "platform": mobile_platform, "ranking_type": "top_grossing"},
             "platform_counts": platform_counts,
             "rising_games": rising_games,
@@ -214,7 +228,7 @@ class TrendAnalyzer:
 
         where_clause = " AND ".join(conditions)
         query = f"""
-        SELECT * FROM snapshots
+        SELECT * FROM {RANKED_SNAPSHOTS} AS snapshots
         WHERE {where_clause}
         ORDER BY rank ASC
         LIMIT ? OFFSET ?
@@ -234,7 +248,7 @@ class TrendAnalyzer:
         conn = get_db_connection()
         cursor = conn.cursor()
 
-        conditions = ["snapshot_date = ?", OFFICIAL_RANK_SQL]
+        conditions = ["snapshot_date = ?", "period_type = 'daily'", OFFICIAL_RANK_SQL]
         params = [target_date]
 
         if platform and platform != "all":
@@ -253,8 +267,8 @@ class TrendAnalyzer:
         where_clause = " AND ".join(conditions)
         query = f"""
         SELECT game_id, genre, snapshot_time
-        FROM snapshots
-        WHERE {where_clause} AND genre IS NOT NULL AND genre != ''
+        FROM snapshots AS s
+        WHERE {where_clause} AND genre IS NOT NULL AND genre != '' AND {chart_usable_sql('s')}
         ORDER BY snapshot_time DESC, id DESC
         """
         cursor.execute(query, params)
@@ -282,7 +296,7 @@ class TrendAnalyzer:
             params.append(target_date)
         conn = get_db_connection()
         try:
-            row = conn.execute(f"""SELECT * FROM snapshots WHERE {' AND '.join(conditions)}
+            row = conn.execute(f"""SELECT * FROM {RANKED_SNAPSHOTS} WHERE {' AND '.join(conditions)}
                 ORDER BY snapshot_date DESC, CASE WHEN rank_source = 'official_chart' THEN 0 ELSE 1 END,
                 CASE ranking_type WHEN 'top_grossing' THEN 0 WHEN 'most_played' THEN 1 ELSE 2 END,
                 snapshot_time DESC, id DESC LIMIT 1""", params).fetchone()
@@ -299,7 +313,7 @@ class TrendAnalyzer:
         start = end - timedelta(days=max(1, min(365, limit_days)) - 1)
         conn = get_db_connection()
         try:
-            rows = conn.execute("""SELECT * FROM snapshots WHERE game_id = ? AND platform = ?
+            rows = conn.execute(f"""SELECT * FROM {RANKED_SNAPSHOTS} WHERE game_id = ? AND platform = ?
                 AND country = ? AND ranking_type = ? AND snapshot_date BETWEEN ? AND ?
                 ORDER BY snapshot_date""", (game_id, latest["platform"], latest["country"], latest["ranking_type"], start.isoformat(), end.isoformat())).fetchall()
         finally:
@@ -354,10 +368,10 @@ class TrendAnalyzer:
         """Searches distinct games by title or developer for comparison selection."""
         conn = get_db_connection()
         cursor = conn.cursor()
-        cursor.execute("""
+        cursor.execute(f"""
         SELECT * FROM (
             SELECT *, ROW_NUMBER() OVER (PARTITION BY game_id ORDER BY snapshot_date DESC, id DESC) AS rn
-            FROM snapshots WHERE title LIKE ? OR developer LIKE ?
+            FROM {RANKED_SNAPSHOTS} WHERE title LIKE ? OR developer LIKE ?
         ) WHERE rn = 1
         ORDER BY rank ASC
         LIMIT ?
@@ -418,7 +432,7 @@ class TrendAnalyzer:
                 # Preserve watchlist specific fields (notes, is_rival, added_at)
                 merged = {**snap_dict, "notes": item.get("notes"), "is_rival": item.get("is_rival"), "added_at": item.get("added_at")}
             else:
-                merged = {**item, "rank": "--", "rank_change_day": 0, "estimated_revenue_daily_formatted": "Chưa có snapshot"}
+                merged = {**item, "rank": "--", "rank_change_day": None, "estimated_revenue_daily_formatted": "Chưa có snapshot"}
             enriched.append(merged)
 
         conn.close()

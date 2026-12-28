@@ -1,5 +1,6 @@
 /* Market dashboard: overview, PC/mobile rankings, breakouts, report, crawl trigger, exports */
 let overviewRequestId = 0;
+let pcRequestId = 0;
 let mobileRequestId = 0;
 let reportRequestId = 0;
 // Toggle Export Menu
@@ -164,6 +165,24 @@ async function loadResearchPicks(offset = 0) {
   }
 }
 
+function renderSnapshotCoverage(data) {
+  const el = document.getElementById('snapshotCoverage');
+  const c = data.chart_coverage;
+  const notes = [(data.chart_entries ? 'BXH ngày ' : 'Chưa có BXH ngày ') + data.target_date];
+  if (c.last_observed_at) notes.push('Ghi nhận lúc ' + c.last_observed_at);
+  if (data.target_date !== c.today && c.latest_chart_date !== c.today) notes.push('Chưa có BXH hôm nay');
+  if (c.latest_chart_date && c.latest_chart_date !== data.target_date) {
+    notes.push('BXH gần nhất ngày ' + c.latest_chart_date);
+  }
+  if (data.chart_entries) {
+    notes.push(c.comparable_entries + '/' + data.chart_entries + ' vị trí so sánh được với ngày liền trước');
+    if (c.usable_entries < data.chart_entries) notes.push('Đã loại bảng thiếu hạng hoặc báo lỗi khỏi tín hiệu');
+  }
+  const warning = !c.comparable_entries || c.usable_entries < data.chart_entries || c.latest_chart_date !== c.today;
+  el.className = warning ? 'text-xs text-amber-300' : 'text-xs text-slate-400';
+  el.textContent = notes.join(' · ');
+}
+
 // Load Overview Data
 async function loadOverview() {
   loadResearchPicks();
@@ -175,6 +194,8 @@ async function loadOverview() {
     const res = await fetch(`/api/overview?target_date=${date}&country=${encodeURIComponent(country)}`);
     const data = await res.json();
     if (requestId !== overviewRequestId) return;
+    renderSnapshotCoverage(data);
+    const canCompare = data.chart_coverage.comparable_entries > 0;
 
     document.getElementById('statTotalTracked').innerText = (data.total_tracked || 0).toLocaleString();
     document.getElementById('statRecordCount').innerText = `Vị trí BXH: ${data.chart_entries || 0} · Khám phá: ${data.discovery_entries || 0}`;
@@ -185,15 +206,18 @@ async function loadOverview() {
       const topPC = data.top_steam_ccu[0];
       document.getElementById('statPeakGame').innerText = topPC.title;
       document.getElementById('statPeakCCU').innerText = `${(topPC.player_count || 0).toLocaleString()} CCU`;
+    } else {
+      document.getElementById('statPeakGame').innerText = '—';
+      document.getElementById('statPeakCCU').innerText = 'Chưa có dữ liệu Steam';
     }
 
     if (data.rising_games && data.rising_games.length > 0) {
       const topRiser = data.rising_games[0];
       document.getElementById('statBreakoutGame').innerText = topRiser.title;
-      document.getElementById('statBreakoutDelta').innerText = `+${topRiser.rank_change_day} bậc rank`;
+      document.getElementById('statBreakoutDelta').innerText = '+' + topRiser.rank_change_day + ' bậc so với ' + topRiser.previous_snapshot_date;
     } else {
-      document.getElementById('statBreakoutGame').innerText = "Đang tích lũy";
-      document.getElementById('statBreakoutDelta').innerText = "Cần ít nhất 2 ngày dữ liệu để so sánh";
+      document.getElementById('statBreakoutGame').innerText = '—';
+      document.getElementById('statBreakoutDelta').innerText = canCompare ? 'Không có game tăng hạng' : 'Thiếu mốc so sánh theo ngày';
     }
 
     const risingContainer = document.getElementById('overviewRisingContainer');
@@ -222,11 +246,8 @@ async function loadOverview() {
         `;
       }).join('');
     } else {
-      risingContainer.innerHTML = `
-        <div class="glass-card p-4 rounded-xl col-span-3 text-center text-slate-400 text-xs">
-          Chưa phát hiện biến động đột biến hoặc mới thu thập ngày đầu tiên. Hãy nhấn <b>Crawl Dữ Liệu Ngay</b> để làm mới.
-        </div>
-      `;
+      risingContainer.textContent = canCompare ? 'Không có game tăng hạng so với ngày liền trước.'
+        : 'Chưa có cùng game trên cùng bảng xếp hạng trong hai ngày liên tiếp để so sánh.';
     }
 
     const topPCList = document.getElementById('topPCList');
@@ -280,6 +301,14 @@ async function loadGenreChart() {
   try {
     const res = await fetch(`/api/genres?target_date=${date}`);
     const data = await res.json();
+    if (date !== document.getElementById('targetDate').value) return;
+    if (!data.length) {
+      document.getElementById('statDominantGenre').innerText = '—';
+      document.getElementById('statGenreShare').innerText = 'Chưa có dữ liệu thể loại';
+      genreChartInstance?.destroy();
+      genreChartInstance = null;
+      return;
+    }
     if (data && data.length > 0) {
       document.getElementById('statDominantGenre').innerText = data[0].genre || '--';
       document.getElementById('statGenreShare').innerText = `${data[0].count} game · ${data[0].share_pct}% mẫu`;
@@ -323,6 +352,7 @@ async function loadGenreChart() {
 
 // Load PC Rankings Table
 async function loadPCRankings() {
+  const requestId = ++pcRequestId;
   const date = document.getElementById('targetDate').value;
   const rankingType = document.getElementById('pcRankingType').value;
   const genre = document.getElementById('pcGenreFilter').value;
@@ -337,6 +367,7 @@ async function loadPCRankings() {
     const url = `/api/rankings?platform=pc_steam&ranking_type=${rankingType}&genre=${genre}&search=${encodeURIComponent(search)}&target_date=${date}&limit=50&mechanics=${encodeURIComponent(mechanics)}&monetization=${encodeURIComponent(monetization)}`;
     const res = await fetch(url);
     const games = await res.json();
+    if (requestId !== pcRequestId) return;
 
     if (games.length === 0) {
       tbody.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-slate-400">Không tìm thấy tựa game nào phù hợp.</td></tr>';
@@ -344,14 +375,7 @@ async function loadPCRankings() {
     }
 
     tbody.innerHTML = games.map(g => {
-      let deltaBadge = '<span class="text-slate-500">-</span>';
-      if (g.is_new_entry) {
-        deltaBadge = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-500/20 text-indigo-400">NEW</span>';
-      } else if (g.rank_change_day > 0) {
-        deltaBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 flex items-center gap-1 w-fit"><i data-lucide="arrow-up" class="w-3 h-3"></i> +${g.rank_change_day}</span>`;
-      } else if (g.rank_change_day < 0) {
-        deltaBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-400 flex items-center gap-1 w-fit"><i data-lucide="arrow-down" class="w-3 h-3"></i> ${g.rank_change_day}</span>`;
-      }
+      const deltaBadge = rankMovementBadge(g);
 
       return `
         <tr class="hover:bg-slate-900/60 transition-colors">
@@ -428,14 +452,7 @@ async function loadMobileRankings() {
     }
 
     tbody.innerHTML = games.map(g => {
-      let deltaBadge = '<span class="text-slate-500">-</span>';
-      if (g.is_new_entry) {
-        deltaBadge = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-500/20 text-indigo-400">NEW</span>';
-      } else if (g.rank_change_day > 0) {
-        deltaBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 flex items-center gap-1 w-fit"><i data-lucide="arrow-up" class="w-3 h-3"></i> +${g.rank_change_day}</span>`;
-      } else if (g.rank_change_day < 0) {
-        deltaBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-400 flex items-center gap-1 w-fit"><i data-lucide="arrow-down" class="w-3 h-3"></i> ${g.rank_change_day}</span>`;
-      }
+      const deltaBadge = rankMovementBadge(g);
 
       const isIOS = (g.platform || '').includes('appstore');
 
@@ -498,13 +515,14 @@ async function loadBreakoutRadar() {
   try {
     const res = await fetch(`/api/overview?target_date=${date}`);
     const data = await res.json();
+    if (date !== document.getElementById('targetDate').value) return;
     const risers = data.rising_games || [];
     const newEntries = data.new_entries || [];
 
     let html = '';
     if (risers.length > 0) {
       html += risers.map(g => `
-        <div onclick="openGameModal('${g.game_id}')" class="glass-card p-4 rounded-xl border border-emerald-500/30 flex items-center justify-between cursor-pointer hover:border-emerald-400 transition-all">
+        <div onclick="${gameModalAction(g)}" class="glass-card p-4 rounded-xl border border-emerald-500/30 flex items-center justify-between cursor-pointer hover:border-emerald-400 transition-all">
           <div class="flex items-center gap-3">
             <img src="${g.icon_url}" class="w-12 h-12 rounded-xl object-cover bg-slate-800" onerror="this.src='https://placehold.co/48x48/1e293b/white?text=Game'">
             <div>
@@ -523,25 +541,27 @@ async function loadBreakoutRadar() {
 
     if (newEntries.length > 0) {
       html += newEntries.map(g => `
-        <div onclick="openGameModal('${g.game_id}')" class="glass-card p-4 rounded-xl border border-indigo-500/30 flex items-center justify-between cursor-pointer hover:border-indigo-400 transition-all">
+        <div onclick="${gameModalAction(g)}" class="glass-card p-4 rounded-xl border border-indigo-500/30 flex items-center justify-between cursor-pointer hover:border-indigo-400 transition-all">
           <div class="flex items-center gap-3">
             <img src="${g.icon_url}" class="w-12 h-12 rounded-xl object-cover bg-slate-800" onerror="this.src='https://placehold.co/48x48/1e293b/white?text=Game'">
             <div>
-              <span class="inline-block text-[10px] px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 font-bold mb-1">✨ TÂN BINH MỚI</span>
+              <span class="inline-block text-[10px] px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 font-bold mb-1">✨ MỚI GHI NHẬN</span>
               <h4 class="font-bold text-white text-sm line-clamp-1 hover:text-indigo-300">${g.title}</h4>
               <p class="text-xs text-slate-400">${g.genre} • ${g.platform.toUpperCase()}</p>
             </div>
           </div>
           <div class="text-right">
             <span class="text-xs font-bold text-indigo-400">Rank #${g.rank}</span>
-            <p class="text-[10px] text-slate-400">Lần đầu lọt Top</p>
+            <p class="text-[10px] text-slate-400">${escHtml(g.country.toUpperCase())} · ${escHtml(g.ranking_type)}</p>
           </div>
         </div>
       `).join('');
     }
 
     if (!html) {
-      html = '<div class="glass-card p-6 rounded-xl col-span-2 text-center text-slate-400">Chưa ghi nhận biến động tăng vọt hoặc tân binh mới hôm nay. Hãy chạy thêm lượt crawl.</div>';
+      grid.textContent = data.chart_coverage.comparable_entries ? 'Chưa ghi nhận game tăng hạng hoặc game mới trong ngày đã chọn.'
+        : 'Chưa đủ dữ liệu của hai ngày liên tiếp để so sánh.';
+      return;
     }
     grid.innerHTML = html;
   } catch (err) {

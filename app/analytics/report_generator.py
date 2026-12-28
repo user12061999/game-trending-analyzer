@@ -6,8 +6,33 @@ from datetime import datetime, date, timedelta
 import pandas as pd
 from app.analytics.trend_analyzer import TrendAnalyzer
 from app.database.db import get_db_connection
+from app.database.rank_changes import RANKED_SNAPSHOTS
 from app.analytics.market_signals import MarketSignals
 from app.data_quality import public_snapshot
+from app.services.crawl_coverage import chart_run_status
+
+
+def _verified_top_n(day, games, run):
+    """An absent game only establishes an exit when the entire chart was observed."""
+    if not games:
+        return None
+    if run is None:
+        # Built-in official charts used Top 50 before per-run metadata was recorded.
+        if any(g["rank_source"] != "official_chart" or g["platform"] not in ("mobile_appstore", "pc_steam")
+               for g in games.values()):
+            return None
+        top_n = 50
+    else:
+        top_n = run["top_n"]
+        observed = {"ranking_type": run["ranking_type"], "top_n": len(games)}
+        if run["snapshot_date"] != day or chart_run_status(observed, run) != "complete" or run["items_count"] != top_n:
+            return None
+        if run["source_url"] and any(g["source_url"] != run["source_url"] for g in games.values()):
+            return None
+    if len(games) == top_n and sorted(g["rank"] for g in games.values()) == list(range(1, top_n + 1)):
+        return top_n
+    return None
+
 
 class ReportGenerator:
     def __init__(self):
@@ -51,6 +76,8 @@ class ReportGenerator:
 
         # 2. Breakouts / Rising Stars
         md.append("## 🚀 2. Hiện Tượng Bùng Nổ (Breakout / Rising Stars)")
+        comparable = overview['chart_coverage']['comparable_entries']
+        md.append(f"Có {comparable}/{overview['chart_entries']} vị trí BXH so sánh được với ngày liền trước.\n")
         md.append("| Game | Thể Loại | Nền Tảng | Rank Hiện Tại | Biến Động Rank (DoD) |")
         md.append("| :--- | :--- | :--- | :--- | :--- |")
         for g in overview.get("rising_games", [])[:5]:
@@ -108,9 +135,16 @@ class ReportGenerator:
         previous_end = start - timedelta(days=1)
         conn = get_db_connection()
         try:
-            rows = [dict(r) for r in conn.execute("""SELECT * FROM snapshots
-                WHERE snapshot_date BETWEEN ? AND ? AND rank_source IN ('official_chart','external_chart')
+            rows = [dict(r) for r in conn.execute(f"""SELECT * FROM {RANKED_SNAPSHOTS}
+                WHERE snapshot_date BETWEEN ? AND ? AND period_type = 'daily'
+                  AND rank_source IN ('official_chart','external_chart')
                 ORDER BY snapshot_date, id""", (previous_start.isoformat(), target_date)).fetchall()]
+            # Include failed attempts with no snapshots, even when a prior crawl left rows behind.
+            latest_runs = {}
+            for run in conn.execute("""SELECT * FROM chart_runs WHERE snapshot_date BETWEEN ? AND ?
+                    ORDER BY snapshot_date, collected_at, id""", (previous_start.isoformat(), target_date)):
+                chart = (run["platform"], run["country"], run["ranking_type"])
+                latest_runs[chart, run["snapshot_date"] >= start.isoformat()] = run
         finally:
             conn.close()
         current = [r for r in rows if r["snapshot_date"] >= start.isoformat()]
@@ -129,10 +163,6 @@ class ReportGenerator:
 
         now_charts, old_charts = last_charts(current), last_charts(previous)
         entered, exited = [], []
-        for chart in now_charts.keys() & old_charts.keys():
-            new_games, old_games = now_charts[chart][1], old_charts[chart][1]
-            entered.extend(new_games[g] for g in new_games.keys() - old_games.keys())
-            exited.extend(old_games[g] for g in old_games.keys() - new_games.keys())
         trends = MarketSignals.get_genre_trends(today=end)
         breakouts = MarketSignals.get_sustained_breakouts(today=end, window_days=7)
         title = f"Báo Cáo Tuần — {start.isoformat()} → {target_date}"
@@ -142,20 +172,41 @@ class ReportGenerator:
         for chart in sorted(now_charts.keys() | old_charts.keys()):
             def chart_days(items):
                 return len({r["snapshot_date"] for r in items if (r["platform"], r["country"], r["ranking_type"]) == chart})
+            new_day, new_games = now_charts.get(chart, (None, {}))
+            old_day, old_games = old_charts.get(chart, (None, {}))
+            new_n = _verified_top_n(new_day, new_games, latest_runs.get((chart, True)))
+            old_n = _verified_top_n(old_day, old_games, latest_runs.get((chart, False)))
+            reason = None
+            if not new_n or not old_n:
+                reason = "chưa xác nhận được bảng đầy đủ ở cả hai kỳ"
+            elif new_n != old_n:
+                reason = f"phạm vi thay đổi từ Top {old_n} sang Top {new_n}"
+            else:
+                entered.extend(new_games[g] for g in new_games.keys() - old_games.keys())
+                exited.extend(old_games[g] for g in old_games.keys() - new_games.keys())
             coverage_by_chart.append({"platform": chart[0], "country": chart[1], "ranking_type": chart[2],
-                                      "current_days": chart_days(current), "previous_days": chart_days(previous)})
+                                      "current_days": chart_days(current), "previous_days": chart_days(previous),
+                                      "current_date": new_day, "previous_date": old_day, "skip_reason": reason})
         lines = [f"# {title}", "", f"> So với {previous_start.isoformat()} → {previous_end.isoformat()}",
-                 f"> Độ phủ: tuần này {current_days}/7 ngày; tuần trước {previous_days}/7 ngày.",
-                 "> Chỉ dùng BXH chính thức trong mẫu theo dõi; ngày thiếu dữ liệu không được coi là 0.",
+                 f"> Có dữ liệu trong {current_days}/7 ngày của tuần này và {previous_days}/7 ngày của tuần trước.",
+                 "> Mẫu gồm BXH chính thức và BXH nhập ngoài. Ngày thiếu dữ liệu được để trống.",
                  "", "## Tổng hợp", f"- Game duy nhất tuần này: {len({r['game_id'] for r in current})}.",
                  f"- Bản ghi BXH: {len(current)} (tuần trước: {len(previous)}).",
                   "", "## Độ phủ từng bảng"]
-        lines += [f"- {c['platform']}/{c['country']}/{c['ranking_type']}: tuần này {c['current_days']}/7, tuần trước {c['previous_days']}/7 ngày." for c in coverage_by_chart]
+        for c in coverage_by_chart:
+            note = (f"Bỏ qua so sánh vào/rời Top vì {c['skip_reason']}." if c["skip_reason"]
+                    else f"So sánh {c['previous_date']} → {c['current_date']}.")
+            lines.append(f"- {c['platform']}/{c['country']}/{c['ranking_type']} · Tuần này {c['current_days']}/7, tuần trước {c['previous_days']}/7 ngày. {note}")
         lines += ["", "## Game tăng trưởng bền vững"]
         lines += [f"- {g['title']} · {g['platform']}/{g['country']}/{g['ranking_type']}: #{g['start_rank']} → #{g['current_rank']} qua {g['observations']} lần quan sát." for g in breakouts[:10]] or ["- Chưa đủ tín hiệu tăng trưởng bền vững."]
+        comparable = any(not c["skip_reason"] for c in coverage_by_chart)
         for label, games in (("Vào Top so với kỳ trước", entered), ("Rời Top so với kỳ trước", exited)):
-            lines += ["", f"## {label}", "So sánh lần quan sát cuối của từng bảng trong hai kỳ; không đồng nghĩa mới ra mắt hoặc ngừng hoạt động."]
-            lines += [f"- {g['title']} · {g['platform']}/{g['country']}/{g['ranking_type']} · ngày {g['snapshot_date']}." for g in sorted(games, key=lambda g: g["title"])[:20]] or ["- Không có thay đổi xác định được trên các bảng có dữ liệu ở cả hai kỳ."]
+            lines += ["", f"## {label}", "Chỉ so sánh lần thu thập cuối của từng bảng khi cả hai kỳ đủ cùng số hạng. "
+                      "Việc vào hoặc rời Top không cho biết game vừa ra mắt hay đã ngừng hoạt động."]
+            if not comparable:
+                lines.append("- Chưa đủ dữ liệu để so sánh vào/rời Top.")
+            else:
+                lines += [f"- {g['title']} · {g['platform']}/{g['country']}/{g['ranking_type']} · ngày {g['snapshot_date']}." for g in sorted(games, key=lambda g: g["title"])[:20]] or ["- Không có thay đổi trên các bảng đủ điều kiện so sánh."]
         lines += ["", "## Thay đổi thể loại trong mẫu"]
         if trends["has_comparison"]:
             lines += [f"- {g['genre']}: {g['share_pct']:.1f}% (chênh {g['delta_pp']:+.1f} điểm phần trăm)." for g in trends["genres"][:10]]
@@ -183,7 +234,7 @@ class ReportGenerator:
             target_date = self.analyzer.get_latest_snapshot_date()
 
         conn = get_db_connection()
-        query = "SELECT * FROM snapshots WHERE snapshot_date = ? ORDER BY platform, ranking_type, rank ASC"
+        query = f"SELECT * FROM {RANKED_SNAPSHOTS} WHERE snapshot_date = ? ORDER BY platform, ranking_type, rank ASC"
         df = pd.read_sql_query(query, conn, params=[target_date])
         conn.close()
         if not df.empty:
@@ -213,7 +264,7 @@ class ReportGenerator:
             target_date = self.analyzer.get_latest_snapshot_date()
 
         conn = get_db_connection()
-        query = "SELECT * FROM snapshots WHERE snapshot_date = ? ORDER BY platform, ranking_type, rank ASC"
+        query = f"SELECT * FROM {RANKED_SNAPSHOTS} WHERE snapshot_date = ? ORDER BY platform, ranking_type, rank ASC"
         df = pd.read_sql_query(query, conn, params=[target_date])
         conn.close()
         if not df.empty:

@@ -417,12 +417,7 @@ async function loadWatchlist() {
       const badgeClass = isRival ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/30';
       const badgeText = isRival ? '⚔️ Đối Thủ Cạnh Tranh' : '🎮 Game Của Tôi';
 
-      let deltaBadge = '<span class="text-slate-500">-</span>';
-      if (g.rank_change_day > 0) {
-        deltaBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 flex items-center gap-1 w-fit"><i data-lucide="arrow-up" class="w-3 h-3"></i> +${g.rank_change_day}</span>`;
-      } else if (g.rank_change_day < 0) {
-        deltaBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-400 flex items-center gap-1 w-fit"><i data-lucide="arrow-down" class="w-3 h-3"></i> ${g.rank_change_day}</span>`;
-      }
+      const deltaBadge = rankMovementBadge(g);
 
       return `
         <tr class="hover:bg-slate-900/60 transition-colors">
@@ -441,7 +436,7 @@ async function loadWatchlist() {
             </span>
           </td>
           <td class="py-3 px-4 text-slate-300 font-medium">${(g.platform || '').toUpperCase()}</td>
-          <td class="py-3 px-4 font-bold text-indigo-400">#${g.rank}</td>
+          <td class="py-3 px-4 font-bold text-indigo-400">#${g.rank}<small class="block text-slate-400">${escHtml(g.snapshot_date || '')}</small></td>
           <td class="py-3 px-4">${deltaBadge}</td>
           <td class="py-3 px-4 text-emerald-400 font-semibold">${g.estimated_revenue_daily_formatted || 'N/A'}/ngày</td>
           <td class="py-3 px-4 text-slate-400 max-w-[150px] truncate">${g.notes || '--'}</td>

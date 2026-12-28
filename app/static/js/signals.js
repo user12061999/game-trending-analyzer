@@ -4,13 +4,23 @@
 // ==========================================
 let genreTrendsChartInstance = null;
 let crawlCoverageTimer = null;
+let signalsRequest = 0;
 
+for (const id of ['targetDate', 'signalsPlatform', 'signalsCountry', 'signalsWindow']) {
+  document.getElementById(id)?.addEventListener('change', () => {
+    if (currentTabId === 'signals') loadMarketSignals();
+  });
+}
 
 async function loadMarketSignals() {
+  const request = ++signalsRequest;
+  clearTimeout(crawlCoverageTimer);
   const platform = document.getElementById('signalsPlatform')?.value || 'all';
   const country = document.getElementById('signalsCountry')?.value || 'all';
   const windowDays = document.getElementById('signalsWindow')?.value || '7';
-  const qs = `platform=${encodeURIComponent(platform)}&country=${encodeURIComponent(country)}`;
+  const target = document.getElementById('targetDate')?.value;
+  const qs = new URLSearchParams({platform, country});
+  if (target) qs.set('target_date', target);
   try {
     const [health, breakouts, genres, crawl] = await Promise.all([
       fetch('/api/signals/data-health').then(r => r.json()),
@@ -18,13 +28,14 @@ async function loadMarketSignals() {
       fetch(`/api/signals/genre-trends?${qs}`).then(r => r.json()),
       fetch('/api/crawl/status').then(r => r.json())
     ]);
+    if (request !== signalsRequest) return;
     renderDataHealth(health);
-    renderSustainedBreakouts(breakouts);
+    renderSustainedBreakouts(breakouts, target);
     renderGenreTrends(genres);
     renderCrawlCoverage(crawl);
-    clearTimeout(crawlCoverageTimer);
     if (crawl.is_crawling && currentTabId === 'signals') crawlCoverageTimer = setTimeout(loadMarketSignals, 5000);
   } catch (e) {
+    if (request !== signalsRequest) return;
     console.error('Error loading market signals:', e);
     showToast('Không tải được tín hiệu thị trường');
   }
@@ -63,8 +74,8 @@ function renderDataHealth(h) {
   const badge = document.getElementById('dataHealthBadge');
   const map = {
     healthy: ['✅ Ổn định', 'bg-emerald-500/20 text-emerald-300'],
-    degraded: ['⚠️ Một số nguồn lỗi / cũ', 'bg-amber-500/20 text-amber-300'],
-    down: ['🚨 Tất cả nguồn lỗi', 'bg-rose-500/20 text-rose-300'],
+    degraded: ['⚠️ Có nguồn thiếu, cũ hoặc lỗi', 'bg-amber-500/20 text-amber-300'],
+    down: ['🚨 Không có nguồn nào đạt yêu cầu', 'bg-rose-500/20 text-rose-300'],
     no_data: ['Chưa có lần crawl nào', 'bg-slate-800 text-slate-300']
   };
   const [label, cls] = map[h.overall_status] || map.no_data;
@@ -73,41 +84,45 @@ function renderDataHealth(h) {
   const kpis = [
     ['Nguồn OK', h.sources_ok, 'text-emerald-400'],
     ['Nguồn cũ (>36h)', h.sources_stale, 'text-amber-400'],
-    ['Nguồn đang lỗi', h.sources_failing, 'text-rose-400'],
-    ['Ngày có dữ liệu / 30', h.days_with_data_30d, 'text-sky-400']
+    ['Nguồn thiếu dữ liệu', h.sources_partial, 'text-amber-400'],
+    ['Nguồn đang lỗi', h.sources_failing, 'text-rose-400']
   ];
   document.getElementById('dataHealthKpis').innerHTML = kpis.map(([k, v, c]) => `
     <div class="p-3 rounded-lg bg-slate-950 border border-slate-800">
       <p class="text-[10px] text-slate-400 uppercase">${k}</p>
       <p class="text-xl font-black ${c}">${v ?? 0}</p>
-    </div>`).join('');
+    </div>`).join('') + `<p class="col-span-full text-xs text-slate-300">
+      Trong 30 ngày đến ${escHtml(h.generated_at?.slice(0, 10))}, có ${h.days_with_data_30d} ngày ghi nhận dữ liệu
+      và ${h.days_with_complete_charts_30d} ngày xác nhận thu đủ ${h.expected_charts} BXH theo cấu hình hiện tại.
+      Ô xanh đánh dấu ngày đã xác nhận đủ bảng. Ô vàng đánh dấu ngày có dữ liệu nhưng chưa xác nhận đủ bảng.</p>`;
 
   const cov = h.daily_coverage || [];
   const maxN = Math.max(1, ...cov.map(c => c.records));
   document.getElementById('dataHealthCoverage').innerHTML = cov.map(c => {
     const pct = c.records ? Math.max(15, Math.round(c.records / maxN * 100)) : 100;
-    const color = c.records ? 'bg-emerald-500/70' : 'bg-slate-700/60';
-    return `<div title="${c.date}: ${c.records} bản ghi" class="flex-1 rounded-sm ${color}" style="height:${pct}%"></div>`;
+    const color = !c.records ? 'bg-slate-700/60' : c.complete_charts === h.expected_charts ? 'bg-emerald-500/70' : 'bg-amber-500/70';
+    return `<div title="${c.date} · ${c.records} bản ghi · ${c.complete_charts}/${h.expected_charts} BXH xác nhận đủ" class="flex-1 rounded-sm ${color}" style="height:${pct}%"></div>`;
   }).join('');
 
-  const statusCls = { ok: 'text-emerald-400', stale: 'text-amber-400', failing: 'text-rose-400' };
-  const statusTxt = { ok: 'OK', stale: 'Cũ', failing: 'Lỗi' };
+  const statusCls = { ok: 'text-emerald-400', stale: 'text-amber-400', partial: 'text-amber-400', failing: 'text-rose-400' };
+  const statusTxt = { ok: 'OK', stale: 'Cũ', partial: 'Chưa đủ', failing: 'Lỗi' };
+  const chartLabels = {official_chart: 'BXH chính thức', external_chart: 'BXH từ nguồn khai báo'};
   document.getElementById('dataHealthTable').innerHTML = (h.sources || []).map(s => `
     <tr>
-      <td class="py-1.5 px-2 text-slate-200">${escHtml(s.platform)}<div class="text-[10px] text-slate-400">${s.rank_source === 'official_chart' ? 'BXH chính thức' : 'Khám phá / mẫu tham khảo'}</div></td>
+      <td class="py-1.5 px-2 text-slate-200">${escHtml(s.platform)}<div class="text-[10px] text-slate-400">${chartLabels[s.rank_source] || 'Khám phá / mẫu tham khảo'}</div></td>
       <td class="px-2 text-slate-300">${escHtml(s.country)}</td>
       <td class="px-2 text-slate-300">${escHtml(s.ranking_type)}</td>
       <td class="px-2 font-bold ${statusCls[s.status] || ''}" title="${escHtml(s.last_error || '')}">${statusTxt[s.status] || s.status}</td>
       <td class="px-2 text-slate-400">${s.last_success ? `${escHtml(s.last_success)} (${s.hours_since_success}h trước)` : 'Chưa từng'}</td>
-      <td class="px-2 text-right text-slate-300">${s.last_items_count ?? 0}</td>
+      <td class="px-2 text-right text-slate-300">${s.last_items_count ?? 0}${chartLabels[s.rank_source] && s.top_n ? '/' + s.top_n : ''}</td>
       <td class="px-2 text-right ${s.failures_7d ? 'text-rose-400 font-bold' : 'text-slate-500'}">${s.failures_7d}</td>
     </tr>`).join('') || '<tr><td colspan="7" class="py-3 text-center text-slate-500">Chưa có nhật ký crawl</td></tr>';
 }
 
-function renderSustainedBreakouts(list) {
+function renderSustainedBreakouts(list, target) {
   const el = document.getElementById('sustainedBreakoutList');
   if (!list || !list.length) {
-    el.innerHTML = '<p class="text-xs text-slate-500 py-4 text-center">Chưa có game nào tăng hạng bền vững trong cửa sổ này (cần ít nhất 3 ngày crawl).</p>';
+    el.innerHTML = `<p class="text-xs text-slate-500 py-4 text-center">Chưa có game đủ điều kiện. Cần ít nhất 3 lần quan sát, gồm cả ${target ? 'ngày ' + escHtml(target) : 'hôm nay'}.</p>`;
     return;
   }
   el.innerHTML = list.map(g => {
@@ -122,6 +137,7 @@ function renderSustainedBreakouts(list) {
       </div>
       <div class="text-right shrink-0">
         <p class="text-sm font-black text-emerald-400">+${g.net_gain} bậc</p>
+        <p class="text-[10px] text-slate-400">${escHtml(g.first_date)} → ${escHtml(g.last_date)}</p>
         <p class="text-[10px] text-slate-400">${g.observations} lần crawl · ổn định ${g.consistency_pct}%</p>
         ${g.is_single_spike ? '<p class="text-[10px] text-amber-400">chủ yếu 1 cú nhảy</p>' : ''}
       </div>

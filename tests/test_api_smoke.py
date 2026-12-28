@@ -101,13 +101,13 @@ def test_overview_items_include_game_id_and_resolve_details(insert, monkeypatch)
 
     today = days_ago(0)
     rec_rising = make_record("m_rising", 2, today, platform="mobile_appstore", country="us", ranking_type="top_grossing")
-    rec_rising["rank_change_day"] = 12
+    rec_previous = make_record("m_rising", 14, days_ago(1))
     rec_new = make_record("m_new", 1, today, platform="mobile_appstore", country="vn", ranking_type="top_free")
     rec_new["is_new_entry"] = 1
     rec_steam = make_record("730", 1, today, platform="pc_steam", country="global", ranking_type="most_played")
     rec_steam["player_count"] = 900000
 
-    insert([rec_rising, rec_new, rec_steam])
+    insert([rec_previous, rec_rising, rec_new, rec_steam])
 
     with TestClient(main.app) as client:
         ov = client.get(f"/api/overview?target_date={today}").json()

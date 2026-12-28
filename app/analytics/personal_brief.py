@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from app.analytics.segments import CATALOG
 from app.config import SUPPORTED_COUNTRIES
 from app.database.db import get_db_connection
+from app.database.rank_changes import RANKED_SNAPSHOTS
 
 DEFAULT_PREFERENCES = {"countries": [], "platforms": [], "mechanics": [], "monetization": [], "watchlist_only": True, "days": 7, "rank_threshold": 10}
 
@@ -69,9 +70,9 @@ def build_brief(target_date=None):
             "outside_top": "Kiểm tra Top N và theo dõi lần quan sát kế tiếp; ngoài Top không đồng nghĩa ngừng hoạt động.",
             "reentry": "Xem lịch sử bảng và sự kiện gần nhất."}
         items = [{**r, "action": suggestions.get(r["kind"], "Kiểm tra nguồn dữ liệu."), "evidence_type": "store_observation"} for r in changes if matches(r)]
-        charts = [dict(r) for r in conn.execute("""SELECT * FROM snapshots WHERE snapshot_date BETWEEN ? AND ?
-            AND rank_source IN ('official_chart','external_chart') AND rank_change_day>=?
-            ORDER BY snapshot_date DESC,rank_change_day DESC""", (start.isoformat(), end.isoformat(), preferences["rank_threshold"]))]
+        charts = [dict(r) for r in conn.execute(f"""SELECT * FROM {RANKED_SNAPSHOTS} WHERE snapshot_date BETWEEN ? AND ?
+            AND rank_source IN ('official_chart','external_chart') AND rank_change_previous>=?
+            ORDER BY snapshot_date DESC,rank_change_previous DESC""", (start.isoformat(), end.isoformat(), preferences["rank_threshold"]))]
         seen = set()
         for row in charts:
             key = (row["game_id"], row["platform"], row["country"], row["ranking_type"])
@@ -80,7 +81,7 @@ def build_brief(target_date=None):
             seen.add(key)
             items.append({"game_id": row["game_id"], "title": row["title"], "platform": row["platform"], "country": row["country"],
                 "kind": "chart_movement", "observed_at": row["snapshot_date"],
-                "summary": f"Tăng {row['rank_change_day']} bậc so với lần quan sát trước trên {row['ranking_type']}; hiện #{row['rank']}.",
+                "summary": f"Tăng {row['rank_change_previous']} bậc từ {row['previous_snapshot_date']} đến {row['snapshot_date']} trên {row['ranking_type']}, đạt #{row['rank']}.",
                 "source_url": row["source_url"], "action": suggestions["rank"], "evidence_type": row["rank_source"]})
         coverage = [dict(r) for r in conn.execute("""SELECT platform,country,ranking_type,
             COUNT(DISTINCT snapshot_date) AS days_observed, MAX(snapshot_date) AS last_date

@@ -147,6 +147,26 @@ function gameModalAction(record) {
 
 function formatRating(value) { return value == null ? 'N/A' : Number(value).toFixed(1); }
 
+function rankMovementBadge(row) {
+  const blank = '<span class="text-slate-500" title="Thiếu mốc so sánh">—</span>';
+  if (row.rank == null || !['official_chart', 'external_chart'].includes(row.rank_source)) return blank;
+  const daily = row.rank_change_day;
+  const delta = daily ?? row.rank_change_previous;
+  if (delta == null) {
+    return row.is_new_entry
+      ? '<span class="text-indigo-300 text-xs" title="Lần đầu ghi nhận trên bảng này">Mới ghi nhận</span>'
+      : blank;
+  }
+  const label = delta > 0 ? '+' + delta : String(delta);
+  if (daily == null) {
+    if (!row.previous_snapshot_date) return blank;
+    return '<span class="text-amber-300 text-xs" title="Thiếu dữ liệu ngày liền trước">' +
+      escHtml(label) + ' từ ' + escHtml(row.previous_snapshot_date) + '</span>';
+  }
+  const color = delta > 0 ? 'text-emerald-400' : delta < 0 ? 'text-rose-400' : 'text-slate-400';
+  return '<span class="font-bold ' + color + '" title="So với ngày liền trước">' + escHtml(label) + '</span>';
+}
+
 let currentTabId = 'overview';
 
 function renderSubnav(catKey, activeTabId) {

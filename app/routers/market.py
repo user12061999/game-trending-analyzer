@@ -230,10 +230,11 @@ async def get_sustained_breakouts_api(
     country: Optional[str] = "all",
     min_net_gain: int = Query(5, ge=1, le=100),
     limit: int = Query(20, ge=1, le=100),
+    target_date: Optional[date] = None,
 ):
     return MarketSignals.get_sustained_breakouts(
         window_days=window_days, platform=platform, country=country,
-        min_net_gain=min_net_gain, limit=limit,
+        min_net_gain=min_net_gain, limit=limit, today=target_date,
     )
 
 
@@ -242,5 +243,6 @@ async def get_genre_trends_api(
     platform: Optional[str] = "all",
     country: Optional[str] = "all",
     top_n_rank: int = Query(50, ge=5, le=200),
+    target_date: Optional[date] = None,
 ):
-    return MarketSignals.get_genre_trends(platform=platform, country=country, top_n_rank=top_n_rank)
+    return MarketSignals.get_genre_trends(platform=platform, country=country, top_n_rank=top_n_rank, today=target_date)

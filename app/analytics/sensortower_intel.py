@@ -18,6 +18,7 @@ from app.analytics.revenue_estimator import RevenueEstimator
 from app.analytics.trend_analyzer import TrendAnalyzer
 from app.data_quality import OFFICIAL_RANK_SQL
 from app.database.db import get_db_connection
+from app.database.rank_changes import RANKED_SNAPSHOTS
 
 
 _PLACEHOLDER_DEVS = {"", "unknown", "unknown developer", "steam creator", "n/a"}
@@ -217,7 +218,7 @@ def get_publisher_portfolio(developer: str, target_date: Optional[str] = None) -
         rows = [
             dict(r)
             for r in conn.execute(
-                f"""SELECT * FROM snapshots
+                f"""SELECT * FROM {RANKED_SNAPSHOTS}
                     WHERE snapshot_date = ? AND LOWER(TRIM(developer)) = LOWER(?) AND {OFFICIAL_RANK_SQL}
                     ORDER BY rank ASC""",
                 (day, dev),
@@ -289,28 +290,28 @@ def get_movers_matrix(
             return {"target_date": None, "gainers": [], "losers": [], "newcomers": []}
 
         base_conds, base_params = _chart_filter_clauses(platform, country, ranking_type)
-        base_conds.insert(0, "snapshot_date = ?")
+        base_conds.insert(0, "snapshot_date = ? AND period_type = 'daily'")
         base_params.insert(0, day)
         where_base = " AND ".join(base_conds)
 
         gainers = [
             TrendAnalyzer.enrich_record_with_estimates(dict(r))
             for r in conn.execute(
-                f"SELECT * FROM snapshots WHERE {where_base} AND rank_change_day > 0 ORDER BY rank_change_day DESC, rank ASC LIMIT ?",
+                f"SELECT * FROM {RANKED_SNAPSHOTS} WHERE {where_base} AND rank_change_day > 0 ORDER BY rank_change_day DESC, rank ASC LIMIT ?",
                 [*base_params, limit],
             ).fetchall()
         ]
         losers = [
             TrendAnalyzer.enrich_record_with_estimates(dict(r))
             for r in conn.execute(
-                f"SELECT * FROM snapshots WHERE {where_base} AND rank_change_day < 0 ORDER BY rank_change_day ASC, rank DESC LIMIT ?",
+                f"SELECT * FROM {RANKED_SNAPSHOTS} WHERE {where_base} AND rank_change_day < 0 ORDER BY rank_change_day ASC, rank DESC LIMIT ?",
                 [*base_params, limit],
             ).fetchall()
         ]
         newcomers = [
             TrendAnalyzer.enrich_record_with_estimates(dict(r))
             for r in conn.execute(
-                f"SELECT * FROM snapshots WHERE {where_base} AND is_new_entry = 1 ORDER BY rank ASC LIMIT ?",
+                f"SELECT * FROM {RANKED_SNAPSHOTS} WHERE {where_base} AND is_new_entry = 1 ORDER BY rank ASC LIMIT ?",
                 [*base_params, limit],
             ).fetchall()
         ]
@@ -327,7 +328,7 @@ def get_movers_matrix(
             "losers": len(losers),
             "newcomers": len(newcomers),
         },
-        "note": "Chỉ tính trên các bảng xếp hạng chính thức / BXH khai báo; bỏ qua thứ tự kết quả tìm kiếm Google Play và mẫu hoạt động SteamSpy.",
+        "note": "Tăng, giảm so với ngày liền trước trên cùng BXH chính thức hoặc nhập ngoài. Bỏ qua bảng báo lỗi hoặc thiếu hạng.",
     }
 
 
@@ -397,7 +398,7 @@ def get_unified_app_overview(game_id: str, target_date: Optional[str] = None) ->
             footprint_rows = [
                 TrendAnalyzer.enrich_record_with_estimates(dict(r))
                 for r in conn.execute(
-                    f"""SELECT * FROM snapshots
+                    f"""SELECT * FROM {RANKED_SNAPSHOTS}
                         WHERE game_id IN ({placeholders}) AND snapshot_date = ?
                         ORDER BY platform ASC, country ASC, ranking_type ASC, rank ASC""",
                     [*linked_ids, day],

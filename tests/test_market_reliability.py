@@ -15,6 +15,7 @@ from app.analytics.revenue_history_engine import RevenueHistoryEngine
 from app.analytics.trend_analyzer import TrendAnalyzer
 from app.database import db
 from app.routers.research import router
+from app.services.chart_sources import record_chart_run
 from tests.conftest import days_ago, make_record
 
 
@@ -170,10 +171,11 @@ def test_calibration_separates_stores_charts_and_validation(temp_db):
 
 
 def test_weekly_report_aggregates_seven_days_and_compares_common_charts(insert):
-    insert([make_record("old", 10, days_ago(10)), make_record("stay", 5, days_ago(10)),
-            make_record("stay", 4, days_ago(3)), make_record("new", 3, days_ago(0)),
-            make_record("stay", 2, days_ago(0)),
-            make_record("discovery", 1, days_ago(0), platform="mobile_googleplay")])
+    for age, game in [(10, "old"), (0, "new")]:
+        chart = [make_record(game, 1, days_ago(age)), make_record("stay", 2, days_ago(age))]
+        insert(chart)
+        record_chart_run(chart, "mobile_appstore", "us", "top_grossing", top_n=2)
+    insert([make_record("stay", 4, days_ago(3)), make_record("discovery", 1, days_ago(0), platform="mobile_googleplay")])
     report = ReportGenerator().generate_market_report(period="weekly")
     assert report["coverage"] == {"current_days": 2, "previous_days": 1}
     assert {g["game_id"] for g in report["entered"]} == {"new"}

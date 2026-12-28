@@ -205,9 +205,10 @@ async function loadMoversMatrix() {
   try {
     const res = await fetch(`/api/st/movers?${qs}`);
     const data = await res.json();
+    if (date !== document.getElementById('targetDate').value) return;
     const noteEl = document.getElementById('moversMetaNote');
     if (noteEl) {
-      noteEl.textContent = `Ngày ${data.target_date || '--'} · Tăng hạng: ${data.counts?.gainers || 0} · Rớt hạng: ${data.counts?.losers || 0} · Tân binh: ${data.counts?.newcomers || 0} · ${data.note || ''}`;
+      noteEl.textContent = `Ngày ${data.target_date || '--'} · Hiển thị ${data.counts?.gainers || 0} game tăng hạng, ${data.counts?.losers || 0} giảm hạng và ${data.counts?.newcomers || 0} mới ghi nhận. ${data.note || ''}`;
     }
 
     const renderList = (items, kind) => {

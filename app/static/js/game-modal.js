@@ -428,9 +428,7 @@ async function openGameModal(gameId, chart = {}, preview = false, review = false
 
     const tbody = document.getElementById('modalHistoryTableBody');
     tbody.innerHTML = history.slice().reverse().map(h => {
-      let delta = '<span class="text-slate-500">-</span>';
-      if (h.rank_change_day > 0) delta = `<span class="text-emerald-400 font-bold">+${h.rank_change_day}</span>`;
-      else if (h.rank_change_day < 0) delta = `<span class="text-rose-400 font-bold">${h.rank_change_day}</span>`;
+      const delta = rankMovementBadge(h);
 
       return `
         <tr>

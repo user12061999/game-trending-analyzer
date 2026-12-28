@@ -9,7 +9,7 @@ from app.crawlers.app_store_crawler import AppStoreCrawler
 from app.crawlers.google_play_crawler import GooglePlayCrawler
 from app.crawlers.mobile_radar_crawler import MobileRadarCrawler
 from app.config import SUPPORTED_COUNTRIES
-from app.data_quality import SEARCH_TYPES
+from app.data_quality import SEARCH_TYPES, infer_rank_source
 
 logger = logging.getLogger(__name__)
 
@@ -29,29 +29,32 @@ class CrawlerOrchestrator:
         Positive value (+X): climbed X ranks.
         Negative value (-X): dropped X ranks.
 
-        Runs a fixed number of queries per chart (platform/country/ranking_type)
-        instead of 2-3 queries per game.
+        Missing calendar comparisons are None. A change since the previous
+        observation is only comparable when the game appears in both charts.
         """
         if not records:
             return records
 
         charts: Dict[tuple, List[Dict[str, Any]]] = {}
         for rec in records:
-            key = (rec["platform"], rec["country"], rec["ranking_type"], rec.get("snapshot_date") or date.today().isoformat())
+            source = rec.get("rank_source") or infer_rank_source(rec["platform"], rec["ranking_type"])
+            key = (rec["platform"], rec["country"], rec["ranking_type"], rec.get("period_type", "daily"),
+                   source, rec.get("snapshot_date") or date.today().isoformat())
             charts.setdefault(key, []).append(rec)
 
         conn = connection or get_db_connection()
         try:
             cursor = conn.cursor()
-            for (platform, country, ranking_type, snap_date), chart_recs in charts.items():
+            for (*chart_args, snap_date), chart_recs in charts.items():
                 today = date.fromisoformat(snap_date)
+                yesterday = (today - timedelta(days=1)).isoformat()
                 last_week_str = (today - timedelta(days=7)).isoformat()
-                chart_args = (platform, country, ranking_type)
 
                 # Most recent earlier snapshot date *for this chart*
                 cursor.execute("""
                     SELECT MAX(snapshot_date) AS d FROM snapshots
-                    WHERE platform = ? AND country = ? AND ranking_type = ? AND snapshot_date < ?
+                    WHERE platform = ? AND country = ? AND ranking_type = ?
+                      AND period_type = ? AND rank_source = ? AND snapshot_date < ?
                 """, (*chart_args, snap_date))
                 row = cursor.fetchone()
                 prev_date_str = row["d"] if row and row["d"] else None
@@ -61,7 +64,8 @@ class CrawlerOrchestrator:
                         return {}
                     cursor.execute("""
                         SELECT game_id, MIN(rank) AS rank FROM snapshots
-                        WHERE platform = ? AND country = ? AND ranking_type = ? AND snapshot_date = ?
+                        WHERE platform = ? AND country = ? AND ranking_type = ?
+                          AND period_type = ? AND rank_source = ? AND snapshot_date = ?
                         GROUP BY game_id
                     """, (*chart_args, day))
                     return {r["game_id"]: r["rank"] for r in cursor.fetchall()}
@@ -73,7 +77,8 @@ class CrawlerOrchestrator:
                 placeholders = ",".join("?" * len(game_ids))
                 cursor.execute(f"""
                     SELECT DISTINCT game_id FROM snapshots
-                    WHERE platform = ? AND country = ? AND ranking_type = ? AND snapshot_date < ?
+                    WHERE platform = ? AND country = ? AND ranking_type = ?
+                      AND period_type = ? AND rank_source = ? AND snapshot_date < ?
                       AND game_id IN ({placeholders})
                 """, (*chart_args, snap_date, *game_ids))
                 seen_before = {r["game_id"] for r in cursor.fetchall()}
@@ -81,13 +86,12 @@ class CrawlerOrchestrator:
                 for rec in chart_recs:
                     gid = rec["game_id"]
                     cur = rec["rank"]
-                    if gid in prev_ranks:
-                        rec["rank_change_day"] = prev_ranks[gid] - cur
-                        rec["is_new_entry"] = 0
-                    else:
-                        rec["rank_change_day"] = 0
-                        rec["is_new_entry"] = 0 if gid in seen_before else 1
-                    rec["rank_change_week"] = week_ranks[gid] - cur if gid in week_ranks else 0
+                    previous = prev_ranks[gid] - cur if gid in prev_ranks else None
+                    rec["previous_snapshot_date"] = prev_date_str if previous is not None else None
+                    rec["rank_change_previous"] = previous
+                    rec["rank_change_day"] = previous if prev_date_str == yesterday else None
+                    rec["rank_change_week"] = week_ranks[gid] - cur if gid in week_ranks else None
+                    rec["is_new_entry"] = int(gid not in seen_before)
         finally:
             if connection is None:
                 conn.close()

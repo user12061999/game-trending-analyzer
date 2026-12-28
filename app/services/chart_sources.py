@@ -17,8 +17,12 @@ def record_chart_run(records, platform, country, ranking_type, top_n, status="su
                      source_name="crawler", source_url="", snapshot_date=None, content_hash=None, complete=None,
                      error_message=None, config_hash=None):
     conn = connection or get_db_connection()
-    ranks = sorted(r["rank"] for r in records)
-    is_complete = bool(status == "success" and ranks == list(range(1, top_n + 1))) if complete is None else complete
+    if complete is None:
+        ranks = sorted(r["rank"] for r in records)
+        # Snapshot upserts collapse repeated game IDs, even if every rank was present.
+        game_ids = [r["game_id"] for r in records if "game_id" in r]
+        complete = (ranks == list(range(1, top_n + 1)) and len(set(game_ids)) == len(game_ids))
+    is_complete = status == "success" and complete
     first = records[0] if records else {}
     conn.execute("""INSERT INTO chart_runs (platform,country,ranking_type,snapshot_date,collected_at,
         rank_source,source_name,source_url,top_n,items_count,is_complete,status,content_hash,error_message,config_hash)

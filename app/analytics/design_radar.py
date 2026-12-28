@@ -4,6 +4,7 @@ from datetime import timedelta
 import re
 
 from app.database.db import get_db_connection
+from app.database.rank_changes import chart_usable_sql
 
 
 # Loop, progression, return incentive, original experiment, evaluation metric.
@@ -87,8 +88,9 @@ def design_radar(end, country='', ranking_type='all'):
     conn = get_db_connection()
     try:
         tags = saved_mechanics(conn)
-        rows = conn.execute('''SELECT snapshot_date,platform,country,ranking_type,game_id,title,genre,developer,rank
-            FROM snapshots WHERE snapshot_date IN (?,?,?) AND period_type='daily' AND rank BETWEEN 1 AND 50
+        rows = conn.execute(f'''SELECT snapshot_date,platform,country,ranking_type,game_id,title,genre,developer,rank
+            FROM snapshots AS s WHERE snapshot_date IN (?,?,?) AND period_type='daily' AND rank BETWEEN 1 AND 50
+            AND {chart_usable_sql('s')}
             AND rank_source IN ('official_chart','external_chart') AND (?='' OR country=?)
             AND (?='all' OR ranking_type=?) ORDER BY rank,platform,game_id,country,ranking_type''',
             (last_week, yesterday, end.isoformat(), country, country, ranking_type, ranking_type)).fetchall()

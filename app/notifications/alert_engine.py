@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 
 from app.analytics.market_signals import MarketSignals
 from app.database.db import get_db_connection
+from app.database.rank_changes import RANKED_SNAPSHOTS
 from app.notifications.notifier import DASHBOARD_URL, _e
 
 logger = logging.getLogger(__name__)
@@ -253,7 +254,8 @@ class AlertEngine:
         if not config.get("enable_health_alerts", True):
             return {"skipped": "disabled"}
         health = MarketSignals.get_data_health()
-        bad = [s for s in health["sources"] if s["status"] in ("failing", "stale")]
+        issues = {"failing": "LỖI", "stale": "CŨ", "partial": "THIẾU"}
+        bad = [s for s in health["sources"] if s["status"] in issues]
         if not bad:
             return {"sent": False, "reason": "all sources ok"}
 
@@ -267,14 +269,14 @@ class AlertEngine:
 
         lines_d, lines_t = [], []
         for s in bad[:10]:
-            label = "LỖI" if s["status"] == "failing" else "CŨ"
+            label = issues[s["status"]]
             when = f"{s['hours_since_success']}h trước" if s["hours_since_success"] is not None else "chưa từng thành công"
             err = f" — {s['last_error']}" if s.get("last_error") else ""
             lines_d.append(f"• **{label}** `{s['platform']} / {s['country']} / {s['ranking_type']}` (lần OK cuối: {when}){err}")
             lines_t.append(f"• <b>{label}</b> <code>{_e(s['platform'])} / {_e(s['country'])} / {_e(s['ranking_type'])}</code> "
                            f"(lần OK cuối: {_e(when)}){_e(err)}")
         more = f"\n… và {len(bad) - 10} nguồn khác" if len(bad) > 10 else ""
-        title = f"⚠️ CRAWL CÓ VẤN ĐỀ: {len(bad)} nguồn dữ liệu lỗi hoặc cũ"
+        title = f"⚠️ Có {len(bad)} nguồn bị lỗi, thiếu hạng hoặc đã cũ"
         res = self.notifier.broadcast(
             title=title,
             discord_description="\n".join(lines_d) + more + f"\n\nXem tab **Tín Hiệu Thị Trường → Sức Khỏe Dữ Liệu**.",
@@ -295,7 +297,9 @@ class AlertEngine:
         key = f"digest:{today.isoformat()}"
         if not force and self.was_sent(key):
             return {"sent": False, "reason": "already sent today"}
-        res = self.notifier.dispatch_daily_digest()
+        res = self.notifier.dispatch_daily_digest(target_date=today.isoformat())
+        if res.get('status') == 'skipped':
+            return {"sent": False, "reason": res["message"]}
         ok = self._sent_ok(res)
         if ok:
             self.mark_sent(key, "daily_digest")
@@ -307,15 +311,15 @@ class AlertEngine:
             return {"skipped": "disabled"}
         threshold = int(config.get("breakout_threshold", 15))
         cooldown = float(config.get("breakout_cooldown_days", 3))
-        analyzer = self.analyzer or self.notifier.analyzer
-        target_date = analyzer.get_latest_snapshot_date()
+        target_date = (today or date.today()).isoformat()
         conn = get_db_connection()
         try:
-            rows = [dict(r) for r in conn.execute("""
+            rows = [dict(r) for r in conn.execute(f"""
                 SELECT game_id, title, developer, platform, country, ranking_type, rank,
-                       rank_change_day, icon_url, genre, store_url
-                FROM snapshots
-                WHERE snapshot_date = ? AND rank_change_day >= ? AND rank_source IN ('official_chart','external_chart')
+                       snapshot_date, previous_snapshot_date, rank_change_day, icon_url, genre, store_url
+                FROM {RANKED_SNAPSHOTS}
+                WHERE snapshot_date = ? AND period_type = 'daily' AND rank_change_day >= ?
+                  AND rank_source IN ('official_chart','external_chart')
                 ORDER BY rank_change_day DESC
             """, (target_date, threshold)).fetchall()]
         finally:

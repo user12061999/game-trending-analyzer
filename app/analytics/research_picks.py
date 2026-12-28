@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 
 from app.database.db import get_db_connection
+from app.database.rank_changes import chart_usable_sql
 from app.analytics.design_radar import identify_mechanics, saved_mechanics
 
 
@@ -27,9 +28,10 @@ def research_picks(end: date, country='', signal='all', limit=6, offset=0, capac
     conn = get_db_connection()
     try:
         tags = saved_mechanics(conn)
-        for row in conn.execute('''SELECT snapshot_date, platform, ranking_type, country,
-                game_id, title, genre, icon_url, rank FROM snapshots
+        for row in conn.execute(f'''SELECT snapshot_date, platform, ranking_type, country,
+                game_id, title, genre, icon_url, rank FROM snapshots AS s
                 WHERE snapshot_date BETWEEN ? AND ? AND period_type='daily'
+                AND {chart_usable_sql('s')}
                 AND rank_source IN ('official_chart','external_chart') AND rank BETWEEN 1 AND 50''',
                 (days[0], days[-1])):
             chart = (row['platform'], row['ranking_type'], row['country'])
