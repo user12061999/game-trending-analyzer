@@ -1,7 +1,8 @@
 """Market data: dashboard page, rankings, game details, reports, exports, market signals."""
 
-from typing import Optional, List, Literal
+from typing import Annotated, Optional, List, Literal
 from datetime import date, datetime
+from decimal import Decimal
 
 from fastapi import APIRouter, Query, BackgroundTasks, Request
 from pydantic import BaseModel, Field, PositiveInt
@@ -25,8 +26,10 @@ from app.services.container import (
 
 from app.analytics.market_signals import MarketSignals
 from app.analytics.research_picks import research_picks
+from app.analytics.weekly_prototypes import weekly_prototypes
 from app.analytics.design_radar import design_radar, game_dna
 from app.analytics.segments import CATALOG, get_segments
+from app.services.gameplay_scans import attach_scan_summaries, cached_scan
 from app.analytics.revenue_history_engine import RevenueHistoryEngine
 
 router = APIRouter()
@@ -50,26 +53,33 @@ async def home(request: Request):
     })
 
 # --- API Endpoints ---
+ResearchSignal = Literal['all', 'entry', 'surge', 'steady', 'multi', 'early']
+Amount = Annotated[Decimal, Field(ge=0, max_digits=11, decimal_places=2)]
+
+
 class PrototypePlan(BaseModel):
     capacity: int = Field(5, ge=1, le=3650)
     estimates: dict[str, PositiveInt] = Field(default_factory=dict, max_length=5000)
+    mechanic_estimates: dict[str, PositiveInt] = Field(default_factory=dict, max_length=100)
+    use_team_history: bool = False
+    cost_limit: Optional[Amount] = None
 
 
 @router.post('/api/signals/research-picks')
 @router.get('/api/signals/research-picks')
 def get_research_picks(target_date: date, country: str = '',
-                       signal: Literal['all', 'entry', 'surge', 'steady', 'multi', 'early'] = 'all',
+                       signal: ResearchSignal = 'all',
                        limit: int = Query(6, ge=1, le=50), offset: int = Query(0, ge=0),
-                       plan: Optional[PrototypePlan] = None, mechanic: str = '', include_opportunities: bool = False):
+                       plan: Optional[PrototypePlan] = None, mechanic: str = '', include_opportunities: bool = False,
+                       curated_only: bool = False):
     plan = plan or PrototypePlan()
-    return research_picks(target_date, country, signal, limit, offset, plan.capacity, plan.estimates, mechanic,
-                          include_opportunities)
+    return research_picks(target_date, country, signal, limit, offset, mechanic=mechanic,
+                          include_opportunities=include_opportunities, curated_only=curated_only, **plan.model_dump())
 
 
 @router.get('/api/signals/design-radar')
-def get_design_radar(target_date: date, country: str = '', ranking_type: str = 'all'):
-    from app.services.gameplay_scans import attach_scan_summaries
-    radar = design_radar(target_date, country, ranking_type)
+def get_design_radar(target_date: date, country: str = '', ranking_type: str = 'all', curated_only: bool = False):
+    radar = design_radar(target_date, country, ranking_type, curated_only)
     attach_scan_summaries(radar['unclassified'])
     return radar
 
@@ -109,6 +119,15 @@ async def get_genres(platform: Optional[str] = "all", country: Optional[str] = "
 @router.get("/api/report")
 async def get_report(target_date: Optional[date] = None, period: str = Query("daily", pattern="^(daily|weekly)$")):
     return report_generator.generate_market_report(target_date=target_date.isoformat() if target_date else None, period=period)
+
+
+@router.post('/api/report/weekly-prototypes')
+def get_weekly_prototypes(target_date: date = Query(ge=date(1, 1, 14)), country: str = Query('', max_length=6),
+                          signal: ResearchSignal = 'all', mechanic: str = Query('', max_length=80),
+                          curated_only: bool = False, plan: Optional[PrototypePlan] = None):
+    return weekly_prototypes(target_date, country=country, signal=signal, mechanic=mechanic,
+                             curated_only=curated_only, **(plan or PrototypePlan()).model_dump())
+
 
 @router.get("/api/export/excel")
 async def export_excel(target_date: Optional[str] = None):
@@ -205,7 +224,9 @@ async def get_game_details_api(game_id: str, platform: Optional[str] = None, cou
                                         target_date.isoformat() if target_date else None, include_estimates=False)
     if not details:
         return {"error": "Game not found"}
-    details = dict(details, dna=game_dna(details['game'], get_segments(game_id)))
+    game = details['game']
+    details['dna'] = game_dna(game, get_segments(game_id))
+    details['gameplay_scan'] = cached_scan(game['platform'], game['country'], game_id)
     return details
 
 # --- Estimated Revenue & Download History (rank-based model) ---

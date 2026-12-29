@@ -7,14 +7,21 @@ from app.analytics.segments import CATALOG
 
 
 LOCAL_RULES = {
-    'Merge': r'merge|merging|ghép (?:hai|2)(?!\s+(?:đội|nhóm))|hợp nhất',
-    'Match-3': r'match[ -]?(?:3|three)|ghép (?:ba|3)|xếp (?:ba|3)',
-    'Puzzle': r'puzzles?|giải đố|câu đố|sudoku',
-    'Idle': r'idle|offline earnings|thu nhập ngoại tuyến',
+    'Merge': r'merge|merging|ghép (?:hai|2)(?!\s+(?:đội|nhóm))|hợp nhất|combine two identical (?:items|objects)',
+    'Match-3': r'match[ ‐‑–-]?(?:3|three)|(?:ghép|xếp) (?:ba|3)',
+    'Puzzle': r'puzzles?|giải đố|câu đố|sudoku|mahjong|riddles?|hidden objects?|tìm đồ vật',
+    'Sort': r'(?:color|colour|water|ball|goods|screw) sort(?:ing)?|sort(?:ing)? (?:the )?(?:puzzles?|colors?|colours?|balls?|items|liquids?)|phân loại (?:màu|đồ vật|vật phẩm)|xếp bóng theo màu',
+    'Block Puzzle': r'block (?:blast|puzzles?)|(?:place|fit) (?:the )?blocks (?:on|into) (?:a |the )?grid|xếp (?:hình )?khối',
+    'Word Puzzle': r'crosswords?|word (?:search|puzzles?|scramble)|giải ô chữ|nối chữ|tìm từ ẩn',
+    'Solitaire': r'solitaire|xếp bài nhện',
+    'Auto Battler': r'auto[ -]?(?:battler|chess)|đấu trường tự động|cờ nhân phẩm',
+    'Battle Royale': r'battle royale|last (?:player|squad) standing|người sống sót cuối cùng',
+    'Social Deduction': r'social deduction|(?:find|spot|vote out) the impost[eo]r|tìm (?:ra )?kẻ giả mạo',
+    'Idle': r'idle|offline (?:earnings|rewards)|thu nhập (?:ngoại tuyến|khi offline)',
     '4X': r'4x strategy|chiến thuật 4x',
-    'Tower Defense': r'tower defen[cs]e|thủ thành|đặt tháp',
-    'Survival': r'survival|sinh tồn', 'Shooter': r'shooters?|bắn súng',
-    'Simulation': r'simulation|simulator|mô phỏng', 'Runner': r'endless runner|chạy vô tận',
+    'Tower Defense': r'tower[ -]defen[cs]e|thủ thành|(?:đặt|xây) tháp (?:phòng thủ|để chặn)|đặt tháp',
+    'Survival': r'survival|sinh tồn', 'Shooter': r'shooters?|bắn súng|xạ thủ|laser tag',
+    'Simulation': r'simulation|simulator|mô phỏng|tycoon', 'Runner': r'endless runner|chạy vô tận',
     'Roguelike': r'rogue[ -]?li(?:ke|te)', 'MOBA': r'moba', 'Gacha': r'gacha',
     'Battle Pass': r'battle pass|vé chiến đấu', 'IAP': r'in-app purchases?|mua hàng trong ứng dụng',
     'Ads': r'rewarded ads|watch ads|xem quảng cáo',
@@ -23,15 +30,22 @@ LOCAL_RULES = {
 
 
 ASIAN_RULES = {
-    'Merge': r'マージゲーム|アイテムを合成|머지 게임|아이템을 합성',
-    'Match-3': r'[3３]マッチ|マッチ[3３]|[3３]매치|매치[ -]?3',
-    'Puzzle': r'パズル|謎解き|数独|퍼즐|스도쿠',
+    'Merge': r'マージゲーム|アイテムを合成|머지 게임|아이템을 합성|합성 (?:게임|퍼즐)',
+    'Match-3': r'[3３]マッチ|マッチ[3３]|[3３]매치|매치[ -]?[3３]',
+    'Puzzle': r'パズル|謎解き|数独|脳トレ|推理ゲーム|퍼즐|스도쿠|방탈출|추리 게임',
+    'Sort': r'色分け|ソートパズル|색상? 분류|정렬 퍼즐',
+    'Block Puzzle': r'ブロックパズル|블록\s*퍼즐',
+    'Word Puzzle': r'クロスワード|文字パズル|漢字パズル|낱말 퍼즐|단어 찾기',
+    'Solitaire': r'ソリティア|솔리테어',
+    'Auto Battler': r'オートバトラー|オートチェス|오토\s*(?:배틀러|체스)',
+    'Battle Royale': r'バトルロイヤル|バトロワ|배틀\s*로얄',
+    'Social Deduction': r'人狼ゲーム|ワードウルフ|마피아 게임',
     'Idle': r'放置型|放置ゲーム|放置系|방치형|오프라인 보상',
     '4X': r'4Xストラテジー|4X\s*전략',
     'Tower Defense': r'タワーディフェンス|타워\s*디펜스',
     'Survival': r'サバイバル|生き残れ|서바이벌|생존 게임',
-    'Shooter': r'シューティング|シューター|슈팅|슈터',
-    'Simulation': r'シミュレーション|시뮬레이션',
+    'Shooter': r'シューティング|シューター|レーザータグ|슈팅|슈터',
+    'Simulation': r'シミュレーション|経営ゲーム|시뮬레이션',
     'Runner': r'ランニングゲーム|ランゲーム|러닝 게임|무한 달리기',
     'Roguelike': r'ローグライ[クト]|로그라이[크트]',
     'MOBA': r'MOBAゲーム|MOBA를|MOBA의', 'Gacha': r'ガチャ|가챠|뽑기 시스템',
@@ -43,6 +57,57 @@ ASIAN_RULES = {
 PATTERNS = {label: re.compile(rf'\b(?:{rule})\b|(?:{ASIAN_RULES[label]})', re.I)
             for label, rule in LOCAL_RULES.items()}
 
+# Short chart names often omit the rest of the phrase. Do not use these
+# abbreviations in free text, where e.g. "sort" can refer to a menu.
+TITLE_HINTS = {
+    'Merge': r'マージ|(?<![가-힣])머지|합성\s*&',
+    'Sort': r'\bsort\b|ソート',
+    'Puzzle': r'\bspot it\b',
+    'Shooter': r'\b(?:sniper|shoot|bắn cá)\b|(?<!\d )\bfps\b',
+    'Survival': r'\bsurvivor\b',
+    'Runner': r'\b(?:runner|run|dash|surfers)\b',
+    '4X': r'\b4x\b(?!\s*(?:speed|zoom|bonus))',
+    'Social Deduction': r'\bimpost[eo]r game\b',
+}
+HINT_PATTERNS = {label: re.compile(rule, re.I) for label, rule in TITLE_HINTS.items()}
+PUZZLE_TYPES = {'Match-3', 'Sort', 'Block Puzzle', 'Word Puzzle', 'Solitaire'}
+NEGATED_BEFORE = re.compile(
+    r'(?:\bno|\bwithout|\bnot(?: an?)?|\bkhông(?: có| cần| phải(?: là)?)?)\s+(?:any\s+|a\s+|an\s+)?$', re.I)
+NEGATED_AFTER = re.compile(r'\s*(?:なし|無し|不要|(?:は|が)ありません|ではない|[이가은는]?\s*없|[이가]\s*아닌|[- ]free\b)', re.I)
+
+
+def _matches(text, pattern):
+    for match in pattern.finditer(text):
+        if (not NEGATED_BEFORE.search(text[max(0, match.start()-55):match.start()])
+                and not NEGATED_AFTER.match(text[match.end():match.end()+30])):
+            yield match
+
+
+def mechanic_labels(game, saved=()):
+    """Use reviewed tags first, then one field of the selected chart. Never write tags."""
+    if saved:
+        return dict(mechanics=list(saved), basis='Nhãn đã lưu', origin='curated', evidence=[])
+    for field, name in [('title', 'tên'), ('genre', 'thể loại')]:
+        text = game.get(field) or ''
+        if field == 'title' and re.search(r'\b(?:\w*solver|timer|guide for|solve any)\b', text, re.I):
+            break
+        # Keep character positions intact for the exact quote in the profile.
+        normalized = text.replace('\xa0', ' ').replace('　', ' ')
+        evidence = {}
+        for label in CATALOG['mechanics']:
+            match = next(_matches(normalized, PATTERNS[label]), None)
+            if not match and label in HINT_PATTERNS:
+                match = next(_matches(normalized, HINT_PATTERNS[label]), None)
+            if match:
+                evidence[label] = text[match.start():match.end()]
+        if PUZZLE_TYPES.intersection(evidence):
+            evidence.pop('Puzzle', None)
+        if evidence:
+            terms = ' · '.join(f'{key} “{value}”' for key, value in evidence.items())
+            return dict(mechanics=list(evidence), origin=field, basis=f'Suy đoán từ {name} · {terms}',
+                        evidence=[dict(label=key, quote=value, field=field) for key, value in evidence.items()])
+    return dict(mechanics=[], origin='unknown', basis='Chưa nhận diện', evidence=[])
+
 
 def _local_suggestions(text):
     suggestions = []
@@ -51,12 +116,9 @@ def _local_suggestions(text):
             if label not in LOCAL_RULES:
                 continue
             hits = []
-            for match in PATTERNS[label].finditer(text):
+            for match in _matches(text, PATTERNS[label]):
                 before = text[max(0, match.start()-90):match.start()]
                 after = text[match.end():match.end()+80]
-                if (re.search(r'(?:\bno|\bwithout|\bnot a|không có|không cần)\s*$', before, re.I)
-                        or re.match(r'\s*(?:なし|無し|不要|はありません|이?\s*없|가\s*없)', after)):
-                    continue
                 # A term in a list of genres may describe a collection, not this game.
                 context = re.split(r'[.!?。！？\n]', before)[-1] + re.split(r'[.!?。！？\n]', after)[0]
                 listed = len(re.findall(r'[,、，]', context)) >= 2

@@ -3,10 +3,11 @@ import json
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
+from app.analytics.gameplay_classifier import classify_gameplay
 from app.database.db import get_db_connection
 
 
-RULE_VERSION = 2
+RULE_VERSION = 3
 TTL = timedelta(days=7)
 
 
@@ -22,13 +23,21 @@ def _cutoff():
     return (datetime.now(timezone.utc) - TTL).isoformat()
 
 
+def _result(row):
+    # Reuse the original description until it expires. A rule change alone
+    # should never cause a new store request or advance the scan timestamp.
+    if row['version'] != RULE_VERSION:
+        return classify_gameplay(row['description'], mode='local')
+    return json.loads(row['result_json'])
+
+
 def cached_scan(platform, country, game_id):
     with closing(get_db_connection()) as conn:
         row = conn.execute('''SELECT * FROM gameplay_scans WHERE platform=? AND country=?
-            AND game_id=? AND version=? AND scanned_at>?''',
-            (platform, country, game_id, RULE_VERSION, _cutoff())).fetchone()
+            AND game_id=? AND scanned_at>?''',
+            (platform, country, game_id, _cutoff())).fetchone()
     if row:
-        return dict(json.loads(row['result_json']), description=row['description'],
+        return dict(_result(row), description=row['description'],
                     source_url=row['source_url'], scanned_at=row['scanned_at'])
 
 
@@ -50,11 +59,12 @@ def attach_scan_summaries(games):
         for start in range(0, len(keys), 200):
             chunk = keys[start:start+200]
             placeholders = ','.join(['(?,?,?)'] * len(chunk))
-            rows = conn.execute(f'''SELECT platform,country,game_id,scanned_at,result_json
-                FROM gameplay_scans WHERE version=? AND scanned_at>?
+            rows = conn.execute(f'''SELECT platform,country,game_id,scanned_at,result_json,version,description
+                FROM gameplay_scans WHERE scanned_at>?
                 AND (platform,country,game_id) IN (VALUES {placeholders})''',
-                [RULE_VERSION, _cutoff(), *(v for key in chunk for v in key)])
+                [_cutoff(), *(v for key in chunk for v in key)])
             for row in rows:
-                items = json.loads(row['result_json'])['suggestions']
+                items = _result(row)['suggestions']
                 targets[tuple(row)[:3]]['scan'] = dict(scanned_at=row['scanned_at'], suggestions=[
-                    {'label': item['label'], 'confidence': item['confidence']} for item in items])
+                    {'label': item['label'], 'dimension': item['dimension'], 'confidence': item['confidence']}
+                    for item in items])

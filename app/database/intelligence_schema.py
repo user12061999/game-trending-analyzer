@@ -21,6 +21,25 @@ def init_intelligence_schema(conn):
         );
         CREATE INDEX IF NOT EXISTS idx_game_research_notes
             ON game_research_notes(game_id, platform, country, observed_on DESC, id DESC);
+        CREATE TABLE IF NOT EXISTS prototype_ideas (
+            id INTEGER PRIMARY KEY, target_date TEXT NOT NULL, country TEXT NOT NULL,
+            signal TEXT NOT NULL, curated_only INTEGER NOT NULL, mechanic TEXT NOT NULL,
+            snapshot_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(target_date, country, signal, curated_only, mechanic)
+        );
+        CREATE TABLE IF NOT EXISTS prototype_events (
+            idea_id INTEGER NOT NULL REFERENCES prototype_ideas(id), version INTEGER NOT NULL,
+            kind TEXT NOT NULL CHECK(kind IN ('prototype', 'playtest', 'continue', 'stop')),
+            detail_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(idea_id, version)
+        );
+        CREATE TABLE IF NOT EXISTS prototype_actuals (
+            idea_id INTEGER NOT NULL, plan_version INTEGER NOT NULL, revision INTEGER NOT NULL,
+            day_hundredths INTEGER CHECK(day_hundredths >= 0), usd_cents INTEGER CHECK(usd_cents >= 0),
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(idea_id, plan_version, revision),
+            FOREIGN KEY(idea_id, plan_version) REFERENCES prototype_events(idea_id, version)
+        );
         CREATE TABLE IF NOT EXISTS watch_targets (
             id INTEGER PRIMARY KEY, game_id TEXT NOT NULL, title TEXT NOT NULL,
             platform TEXT NOT NULL, country TEXT NOT NULL, ranking_type TEXT NOT NULL,

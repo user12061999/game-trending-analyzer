@@ -183,6 +183,10 @@
               <option value="">Mọi cơ chế</option>
               {% for name in mechanics %}<option>{{ name }}</option>{% endfor %}
             </select>
+            <label class="flex items-center gap-2 rounded-lg border border-teal-800 px-3 py-2 text-teal-200">
+              <input type="checkbox" id="curatedOnly" onchange="loadResearchPicks();loadDesignRadar()" class="accent-teal-400">
+              Chỉ dùng nhãn đã duyệt
+            </label>
             <select id="pickSignal" aria-label="Tín hiệu nghiên cứu" onchange="loadResearchPicks()" class="bg-slate-900 border border-slate-700 rounded-lg p-2">
               <option value="all">Tất cả tín hiệu</option>
               <option value="early">Xu hướng sớm · Hạng 11–50</option>
@@ -199,11 +203,56 @@
         </div>
         <div class="flex items-center gap-2 text-xs text-slate-400">
           <div id="opportunityRadar" class="w-full rounded-xl border border-teal-800/60 bg-slate-950/60 p-4 space-y-3">
-            <h3 class="text-base font-bold text-white">Game Opportunity Radar · Ý tưởng cho đội Unity</h3>
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <h3 class="text-base font-bold text-white">Game Opportunity Radar · Ý tưởng cho đội Unity</h3>
+              <div class="flex flex-wrap gap-2">
+                <button id="openPrototypeWeek" class="rounded-lg bg-teal-800 text-white px-3 py-2">Đề xuất prototype tuần</button>
+                <button id="openIdeas" class="rounded-lg border border-teal-700 text-teal-200 px-3 py-2">Mở sổ ý tưởng</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <label class="flex items-center gap-2 text-teal-200">
+                <input type="checkbox" id="pickTeamHistory" class="accent-teal-400" aria-controls="teamBudget teamScope">
+                Ưu tiên theo kết quả của đội
+              </label>
+              <label id="teamBudget" hidden>Giới hạn chi phí mỗi vòng (USD)
+                <input id="pickCostLimit" type="number" min="0" max="999999999.99" step="0.01" placeholder="Tùy chọn" class="ml-1 w-32 rounded-lg bg-slate-800 p-2 text-white">
+              </label>
+            </div>
+            <p id="teamScope" hidden>Radar dùng sổ hiện tại của đội ở mọi thị trường, kể cả khi xem bảng xếp hạng ngày cũ. Mỗi tiêu chí cần ít nhất 3 vòng có số liệu. Để trống giới hạn USD để chỉ xét KPI và ngày công. Khi lưu ý tưởng, sổ giữ cả điểm và ngân sách lúc chọn.</p>
             <p id="opportunityStatus" role="status"></p>
+            <details class="leading-relaxed space-y-2">
+              <summary class="cursor-pointer text-teal-200">Cách tính điểm nhóm và chọn prototype</summary>
+              <p>Điểm dùng để ưu tiên nghiên cứu, không dự báo khả năng thành công. Radar lấy tối đa 5 nhóm có điểm cao nhất. Khi bằng điểm gốc, ưu tiên độ tin cậy, số game khớp bộ lọc rồi tên cơ chế.</p>
+              <p><b>Đà tăng · 35 điểm.</b> Đà tăng và chuỗi ngày tăng của các game khớp bộ lọc được tính trung bình rồi quy từ 50 về 15 điểm. Trong cả nhóm, tỷ lệ game tăng so với hôm trước đóng góp tối đa 12 điểm, so với đúng 7 ngày trước tối đa 8 điểm. Thiếu mốc nào thì chưa cộng điểm mốc đó.</p>
+              <p><b>Mật độ · 15 điểm.</b> Lấy 15 trừ tỷ lệ phần trăm đã làm tròn của nhóm trong toàn mẫu Top 50, thấp nhất là 0. Điểm tối đa chỉ còn 7 nếu mẫu dưới 50 game, dưới một nửa có nhãn dùng được, nhóm dưới 3 game hoặc có dưới 2 studio xác định được. Thiếu nhãn có thể khiến mật độ trông thấp hơn thực tế.</p>
+              <p><b>Độ tin cậy · 25 điểm.</b> Tỷ lệ game trong nhóm có nhãn đã duyệt đóng góp 10 điểm, tỷ lệ có hạng để đối chiếu ngày và tuần mỗi mốc 5 điểm. Các tỷ lệ này và các phép tính đà tăng dùng mẫu số tối thiểu 3 game. Lịch sử Top 50 của các game khớp bộ lọc trong 7 ngày đóng góp 5 điểm theo số hạng ghi nhận được.</p>
+              <p><b>Khả thi Unity · 25 điểm.</b> Lấy 25 nhân ngân sách rồi chia cho ước tính ngày công, làm tròn xuống và tối đa 25. Để trống và bấm Lưu để dùng ước tính của game dẫn đầu. Nếu cả hai đều trống, tạm dùng 12 điểm. Ước tính riêng cho cơ chế được lưu trên trình duyệt và không đổi điểm từng game.</p>
+              <p><b>Kết quả của đội · tối đa ±10 điểm.</b> Mỗi vòng đã chơi thử cùng cơ chế tính một lần. Đạt KPI khi ít nhất một phiên bản đạt ngưỡng (±6 điểm). Ngày công và chi phí thực tế được so với giới hạn hiện tại (mỗi mục ±2 điểm). Chỉ xét các vòng đã có số liệu cho từng mục. Chi phí bằng 0 vẫn được tính.</p>
+              <p>Từ 3 vòng, lấy số vòng đạt trừ số vòng chưa đạt, nhân với trọng số rồi chia cho số vòng có số liệu (mẫu số tối thiểu 5). Làm tròn từng mục và cộng vào điểm gốc, giới hạn trong 0–100. Khi bằng điểm ưu tiên, giữ thứ tự gốc. Mục tiêu thử khác nhau có thể làm lệch so sánh.</p>
+              <p>Gợi ý thử prototype cần ít nhất 70 điểm sau điều chỉnh, độ tin cậy từ 18 điểm, ước tính trong ngân sách, nhãn đã duyệt cho game dẫn đầu và ít nhất nửa nhóm. Cần có tối thiểu 2 game tăng trong ngày và 2 game đối chiếu được với tuần trước. Khi xét kết quả của đội, Radar yêu cầu rà soát nếu quá nửa số vòng vượt một giới hạn có đủ dữ liệu.</p>
+            </details>
             <div id="opportunityList" class="space-y-2 text-slate-300 leading-relaxed"></div>
           </div>
         </div>
+        <details id="prototypeIdeas" class="rounded-xl border border-indigo-700/60 bg-slate-950/60 p-4 space-y-3 text-xs text-slate-300 leading-relaxed">
+          <summary class="text-base font-bold text-white cursor-pointer">Sổ ý tưởng &amp; prototype</summary>
+          <details id="prototypePerformance" class="rounded-xl bg-slate-900 p-3 space-y-3">
+            <summary class="cursor-pointer text-teal-200 font-semibold">Hiệu quả prototype · KPI và chi phí theo cơ chế</summary>
+            <div id="performanceReport" class="space-y-3" aria-live="polite"></div>
+            <p class="text-slate-400">Tính trên toàn bộ sổ, độc lập với bộ lọc giai đoạn. Mỗi vòng đã chơi thử tính một lần và đạt KPI khi có ít nhất một phiên bản đạt ngưỡng. Mỗi loại chi phí chỉ so sánh các vòng có cả dự kiến và thực tế. Số vòng nhỏ hoặc mục tiêu khác nhau có thể làm lệch so sánh.</p>
+          </details>
+          <div class="flex flex-wrap gap-2 items-center">
+            <select id="ideaFilter" aria-label="Lọc theo giai đoạn" class="rounded-lg bg-slate-800 p-2"></select>
+            <button id="reloadIdeas" class="rounded-lg bg-slate-800 px-3 py-2">Tải lại sổ</button>
+            <span class="text-slate-400">Lưu trong cơ sở dữ liệu dự án · Hiển thị mọi ngày và thị trường</span>
+          </div>
+          <p id="ideaStatus" role="status" class="text-amber-200"></p>
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 items-start">
+            <nav id="ideaList" aria-label="Ý tưởng đã lưu" class="space-y-2 max-h-64 lg:max-h-[36rem] overflow-y-auto"></nav>
+            <div id="ideaDetail" class="lg:col-span-2 min-w-0 space-y-3 break-words"></div>
+          </div>
+        </details>
         <div class="flex items-center gap-2 text-xs text-slate-400">
           <div id="pickStatus" role="status" class="flex-1"></div>
           <button id="prevPicks" class="rounded-lg px-3 py-2 bg-slate-800 text-white disabled:opacity-40" disabled>Trước</button>
@@ -213,10 +262,11 @@
         <details class="text-xs text-slate-400 leading-relaxed"><summary class="cursor-pointer">Cách chọn game và đọc lịch sử hạng</summary>
           Chỉ xét Top 50 từ BXH chính thức hoặc nhập ngoài. Mỗi game hiện một lần trên mỗi nền tảng, ở bảng có điểm ưu tiên cao nhất.
           Danh sách ưu tiên điểm prototype cao hơn, sau đó đến thứ hạng tốt hơn.
+          <p>Ưu tiên nhãn bạn đã lưu. Khi chưa có nhãn, hệ thống tìm từ khóa trong tên game rồi đến thể loại. Bật “Chỉ dùng nhãn đã duyệt” để loại các suy đoán khỏi danh sách, thống kê cơ chế và ý tưởng. Tỷ trọng mỗi nhóm luôn tính trên toàn bộ mẫu Top 50 trong phạm vi đã chọn.</p>
           <p>Xu hướng sớm: hạng 11–50, chưa thấy trong Top 10 của bảng này ở các ngày có dữ liệu trong tuần qua. Game phải tăng hai ngày liên tiếp với tổng ít nhất 5 bậc, hoặc tăng ít nhất 5 bậc hôm nay và cùng tăng tại từ hai thị trường. Số ngày kiểm tra chỉ tính ngày có đủ 10 vị trí đầu bảng.</p>
           Game vào Top 50 được 10 điểm nếu bảng hôm trước đủ 50 hạng và không có game đó. Đây có thể là game quay lại. Dấu – là ngày thiếu dữ liệu hoặc ngoài Top 50.
         </details>
-        <details class="text-xs text-slate-400 leading-relaxed"><summary class="cursor-pointer">Cách tính Prototype Opportunity Score</summary>
+        <details class="text-xs text-slate-400 leading-relaxed"><summary class="cursor-pointer">Cách tính điểm prototype cho từng game</summary>
           Mỗi bậc tăng được 2 điểm (tối đa 30), hoặc 10 điểm nếu vừa vào Top 50. Mỗi ngày tăng liên tiếp được 5 điểm (tối đa 20), mỗi thị trường tăng thêm trên cùng loại bảng được 8 điểm (tối đa 15). Hạng 1–10 cộng 10 điểm, hạng 11–25 cộng 5 điểm.
           <p>Khả thi = 25 × ngân sách ngày công / ngày công ước tính, làm tròn xuống và tối đa 25. Khi chưa nhập ước tính, tạm dùng 12 điểm. Để trống và bấm Lưu để xoá ước tính.</p>
           <p>Trong ngân sách: từ 70 điểm ưu tiên thử ngay, từ 45 điểm đáng làm prototype, còn lại theo dõi thêm. Điểm dùng để so sánh ý tưởng, không dự báo xác suất thành công.</p>
@@ -4454,20 +4504,24 @@
 
     <!-- TAB 8: REPORT VIEWER -->
     <div id="tabContent-report" class="hidden space-y-4">
-      <div class="glass-card p-4 rounded-xl flex items-center justify-between gap-4">
+      <div class="glass-card p-4 rounded-xl flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 class="text-base font-bold text-white flex items-center gap-2">
             <i data-lucide="file-check" class="w-5 h-5 text-indigo-400"></i>
             Bản Tin Tóm Tắt & Phân Tích Xu Hướng Thị Trường
           </h2>
-          <p class="text-xs text-slate-400 mt-0.5">Báo cáo tự động tổng kết biến động thị trường PC & Mobile</p>
+          <p id="reportDescription" class="text-xs text-slate-400 mt-0.5">Báo cáo tự động tổng kết biến động thị trường PC &amp; Mobile</p>
         </div>
-        <div class="flex items-center gap-2">
-          <select id="reportPeriod" onchange="loadMarketReport()" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs"><option value="daily">Báo cáo ngày</option><option value="weekly">Báo cáo tuần</option></select>
-          <button onclick="copyReportMarkdown()" class="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="reportPeriod" aria-label="Loại báo cáo" onchange="loadMarketReport()" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs">
+            <option value="daily">Báo cáo ngày</option><option value="weekly">Báo cáo tuần</option>
+            <option value="prototypes">Đề xuất prototype tuần</option>
+          </select>
+          <button id="copyReport" onclick="copyReportMarkdown()" disabled class="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-50">
             <i data-lucide="copy" class="w-4 h-4"></i> Sao chép Markdown
           </button>
-          <button onclick="downloadExcel()" class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium">
+          <button id="downloadPrototypeWeek" hidden disabled class="bg-teal-700 hover:bg-teal-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-50">Tải báo cáo .md</button>
+          <button id="reportExcel" onclick="downloadExcel()" class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium">
             <i data-lucide="download" class="w-4 h-4"></i> Tải Excel
           </button>
         </div>
@@ -4633,6 +4687,10 @@
       <details class="rounded-xl border border-teal-700/50 p-3 text-xs leading-relaxed text-slate-300" open>
         <summary class="cursor-pointer font-bold text-teal-300">Game DNA · Cơ chế và giả thuyết thiết kế</summary>
         <div id="gameDNA" class="space-y-2 mt-2"></div>
+        <div class="flex flex-wrap gap-2 mt-2">
+          <button id="reviewChartLabels" hidden class="rounded-lg bg-teal-900 px-3 py-2 text-teal-100"></button>
+          <button id="reviewStoreLabels" hidden class="rounded-lg bg-slate-800 px-3 py-2 text-cyan-200"></button>
+        </div>
         <details class="mt-3 border-t border-slate-700 pt-2" id="gameplayClassifier">
           <summary class="cursor-pointer text-cyan-300 font-semibold">Phân loại gameplay · Từ khóa hoặc AI</summary>
           <div class="space-y-2 mt-2">
@@ -5775,7 +5833,12 @@
   <script src="/static/js/playtest.js?v=20261225"></script>
   <script src="/static/js/research-notes.js"></script>
   <script src="/static/js/design-radar.js"></script>
-  <script src="/static/js/market.js?v=20261225-4"></script>
+  <script src="/static/js/prototype-performance.js?v=20261229-3"></script>
+  <script src="/static/js/prototype-unity.js?v=20261229-1"></script>
+  <script src="/static/js/prototype-gdd.js?v=20261229-4"></script>
+  <script src="/static/js/prototype-ideas.js?v=20261229-4"></script>
+  <script src="/static/js/weekly-prototypes.js"></script>
+  <script src="/static/js/market.js?v=20261229-3"></script>
   <script src="/static/js/watchlist-radar.js"></script>
   <script src="/static/js/gameplay-classifier.js"></script>
   <script src="/static/js/game-modal.js?v=20261225-3"></script>

@@ -77,6 +77,11 @@ class CrawlService:
                 except Exception:
                     logger.exception('Unable to save opportunity report')
                 try:
+                    from app.analytics.weekly_prototypes import save_weekly_prototypes
+                    save_weekly_prototypes(started.date())
+                except Exception:
+                    logger.exception('Unable to save weekly prototype report')
+                try:
                     from app.services import auto_research
                     token = auto_research.claim()
                     if token:

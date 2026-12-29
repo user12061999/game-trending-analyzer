@@ -47,6 +47,21 @@ Hệ thống phân tích xu hướng thị trường game **Mobile (iOS & Androi
     - So sánh cùng game giữa các quốc gia trong cửa sổ 7/30/90 ngày; mỗi biểu đồ giữ cùng cửa hàng và loại bảng.
     - Lưu mốc cập nhật, giảm giá, ra mắt hoặc LiveOps kèm ngày và URL nguồn; mốc được vẽ trên biểu đồ và có thể xóa riêng.
     - Ngày thiếu dữ liệu được để trống, không tự tạo lịch sử rank/CCU.
+11. **Đề xuất prototype Unity theo tuần**
+    - Trong **Game Opportunity Radar**, chọn thị trường, tín hiệu, cơ chế, nhãn và ngân sách. Bấm **Đề xuất prototype tuần** để xem hoặc tải bản Markdown cho 7 ngày kết thúc vào ngày đang chọn. Cũng có thể mở từ **Báo Cáo Ngày / Tuần**.
+    - Báo cáo xếp tối đa 3 cơ chế theo tổng điểm Radar của các ngày có tín hiệu. Mỗi cơ chế được tính một lần mỗi ngày, kể cả khi nằm ngoài Top 5 ngày đó. Báo cáo ghi rõ ngày thiếu bảng đối chiếu, ngày có tín hiệu gần nhất, game tham khảo, phạm vi Unity, ngày công và KPI cần đo.
+    - Chọn **Mở Radar ngày…** để kiểm chứng và lưu ý tưởng vào sổ. Khi bật **Ưu tiên theo kết quả của đội**, báo cáo dùng sổ hiện tại ở mọi thị trường, kể cả khi xem ngày cũ. Mỗi tiêu chí cần ít nhất 3 vòng có số liệu. Các phiên bản A/B cùng một vòng chỉ tính một lần.
+    - Sau mỗi lần crawl có dữ liệu, ứng dụng cập nhật `data/opportunities/weekly-latest.md` cho mọi thị trường với hạn mức mặc định 5 ngày công mỗi prototype. Bản chung không dùng kế hoạch của trình duyệt hay lịch sử thử nghiệm của đội.
+12. **Tài liệu thiết kế game và công việc Unity**
+    - Trong **Game Opportunity Radar**, bấm **Lưu ý tưởng**. Vào **Sổ ý tưởng & prototype → Tài liệu thiết kế (GDD) và công việc Unity** để xem bản nháp. Ứng dụng dùng mẫu cục bộ cho 20 cơ chế và dữ liệu Radar khi lưu. Các thao tác chơi, luật và cách triển khai là đề xuất.
+    - Sau khi chọn prototype, GDD mở vòng mới nhất. Chọn vòng cũ để xem giả thuyết, ngưỡng KPI, kết quả từng phiên bản, quyết định của đội và chi phí đã cập nhật của riêng vòng đó. Với kế hoạch tối đa 2 ngày công hoặc vượt hạn mức ngày công ban đầu, tài liệu đề xuất thử một biến thể trước.
+    - Mở **Công việc Unity** để đánh dấu từng việc theo tiêu chí nghiệm thu. Tiến độ lưu riêng theo ý tưởng và vòng thử trên trình duyệt đang dùng. Bấm **Tải GDD và công việc .md** để chia sẻ cả tài liệu và các dấu đã hoàn thành. Tệp có thể chứa chi phí và ghi chú nội bộ.
+13. **Xuất project Unity và nhập kết quả chơi thử**
+    - Trong GDD của **Merge**, **Sort** hoặc **Block Puzzle**, chọn **Tải project Unity .zip**. ZIP gồm mã C# của các mẫu, cấu hình vòng đang xem, công cụ dựng scene và bản GDD kèm ghi chú, chi phí. Đội tự điều chỉnh mã nếu giả thuyết yêu cầu luật khác mẫu. Luồng này chạy cục bộ, không cần dịch ngược game hay gọi AI.
+    - Giải nén vào thư mục mới. Mở thư mục chứa `Assets` bằng Unity **2022.3.62f3**. Sau khi biên dịch, chọn **Tools → Radar → Open Prototype** nếu scene chưa tự mở, rồi bấm **Play**. Cấu hình, prefab và scene nằm trong `Assets/Playtest`. Tuỳ phạm vi GDD, có một hoặc hai biến thể và một hoặc ba màn.
+    - **Merge** đếm số lượt đến khi giao được giọt, gồm lượt giao. **Sort** đếm số lần hoàn tác thành công. **Block Puzzle** đếm số hàng ngang đã xóa. Trong Editor, mỗi phiên Play ghi một tệp `Playtests/runs-…csv` ở gốc project khi có ván hoàn tất hoặc bị bỏ dở sau thao tác hợp lệ đầu tiên.
+    - Để đưa số liệu về sổ, chọn prototype trước khi xuất ZIP. Trong GDD của vòng đang thử, chọn **Nhập kết quả Unity từ CSV**, kiểm tra bản xem trước rồi bấm **Lưu kết quả vào sổ**. Mỗi lần nhập tạo một kết quả trung bình cho từng cặp phiên bản và màn, chỉ tính các ván hoàn thành mới trong tệp. Mỗi tệp tối đa 1 MB và 5.000 ván. Sổ bỏ qua mã ván đã lưu. Các lần nhập tách riêng, nên tính năng đánh giá vòng vẫn ghi nhận đạt KPI nếu có ít nhất một kết quả đạt ngưỡng.
+    - ZIP bản nháp dùng để thử cơ chế. Khi KPI đã đổi tên hoặc cách tính thay đổi, ghi kết quả thủ công theo kế hoạch. Các vòng cũ vẫn có thể tải project để tham khảo.
 
 **Điều hướng:** nhóm Thị Trường chứa các công cụ nghiên cứu và Báo Cáo Ngày/Tuần. Các generator, simulator và thư viện ý tưởng được chuyển sang **Công Cụ Thử Nghiệm & Tham Khảo**.
 
@@ -235,3 +250,6 @@ d:\game-trending-analyzer\
 - `POST /api/research/game/{game_id}/events`: thêm mốc với `event_date`, `event_type`, `title`, `source_url` HTTP(S), `notes` tùy chọn.
 - `DELETE /api/research/events/{event_id}`: xóa riêng một mốc sự kiện.
 - `GET /api/report?period=weekly&target_date=YYYY-MM-DD`: báo cáo 7 ngày kết thúc tại ngày đã chọn.
+- `GET /api/intelligence/ideas/{idea_id}/gdd` trả về GDD, danh sách công việc Unity và bản Markdown chưa đánh dấu. Bỏ qua `plan_version` để lấy vòng mới nhất hoặc bản nháp nếu chưa có vòng. Muốn xem vòng cũ, truyền `?plan_version=5` với giá trị lấy từ `rounds[].plan_version` trong chi tiết ý tưởng. Mỗi giá trị là phiên bản sự kiện bắt đầu vòng, có thể khác số thứ tự vòng.
+- `GET /api/intelligence/ideas/{idea_id}/unity` xuất ZIP theo `plan_version`. Gửi thêm `version` và `revision` của sổ và chi phí để phát hiện dữ liệu cũ.
+- `POST /api/intelligence/ideas/{idea_id}/unity/results` nhận JSON gồm `version`, `plan_version` và `content` là nội dung CSV. Mặc định chỉ xem trước. Gửi lại cùng dữ liệu với `save=true` để ghi toàn bộ kết quả hợp lệ trong một giao dịch.

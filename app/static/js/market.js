@@ -15,21 +15,60 @@ window.addEventListener('click', (e) => {
 });
 
 let pickRequest = 0;
+let opportunityRequest = 0;
 const planKey = 'research.prototypePlan.v1';
 const capacityInput = document.getElementById('pickCapacity');
-let prototypePlan = {capacity: 5, estimates: {}};
+const teamInput = document.getElementById('pickTeamHistory');
+const costInput = document.getElementById('pickCostLimit');
+let prototypePlan = {capacity: 5, estimates: {}, mechanic_estimates: {}, use_team_history: false, cost_limit: null};
 try {
   const saved = JSON.parse(localStorage.getItem(planKey));
   if (saved?.estimates && Number.isInteger(saved.capacity) && saved.capacity > 0 && saved.capacity <= 3650) {
-    prototypePlan = saved;
+    prototypePlan = {...prototypePlan, ...saved};
     capacityInput.value = saved.capacity;
   }
 } catch { /* Storage may be disabled. Keep the in-memory plan. */ }
 
-function savePrototypePlan() {
+function savePrototypePlan(focusMechanic = '', radarOnly = false) {
   try { localStorage.setItem(planKey, JSON.stringify(prototypePlan)); }
-  catch { showToast('Chỉ lưu được ước tính trong phiên này.'); }
-  loadResearchPicks();
+  catch { showToast('Chỉ lưu được kế hoạch trong phiên này.'); }
+  loadResearchPicks(0, focusMechanic, radarOnly);
+}
+
+function showTeamOptions() {
+  teamInput.checked = prototypePlan.use_team_history;
+  costInput.value = prototypePlan.cost_limit ?? '';
+  document.getElementById('teamBudget').hidden = !teamInput.checked;
+  document.getElementById('teamScope').hidden = !teamInput.checked;
+}
+
+showTeamOptions();
+teamInput.onchange = () => {
+  prototypePlan.use_team_history = teamInput.checked;
+  showTeamOptions();
+  savePrototypePlan('', true);
+};
+costInput.onchange = () => {
+  if (!costInput.reportValidity()) {
+    costInput.value = prototypePlan.cost_limit ?? '';
+    return;
+  }
+  prototypePlan.cost_limit = costInput.value === '' ? null : costInput.valueAsNumber;
+  savePrototypePlan('', true);
+};
+
+function refreshTeamRadar() {
+  if (prototypePlan.use_team_history) loadResearchPicks(0, '', true);
+}
+
+function bindEffortForm(form, estimates, key) {
+  form.onsubmit = event => {
+    event.preventDefault();
+    const input = form.querySelector('input');
+    if (input.value) estimates[key] = input.valueAsNumber;
+    else delete estimates[key];
+    savePrototypePlan(estimates === prototypePlan.mechanic_estimates ? key : '');
+  };
 }
 
 capacityInput.onchange = () => {
@@ -41,22 +80,60 @@ capacityInput.onchange = () => {
   savePrototypePlan();
 };
 
-function renderOpportunities(data) {
+function renderOpportunities(data, focusMechanic, scope) {
   const list = document.getElementById('opportunityList');
+  const previous = new Map(Array.from(list.children, row => [row.dataset.mechanic, row]));
   list.replaceChildren();
   document.getElementById('opportunityStatus').textContent = data.items.length
-    ? `${data.date} · ${data.items.length}/${data.eligible} nhóm theo điểm game dẫn đầu, sau đó theo số đề xuất. Nhận diện ${data.identified}/${data.total} game Top 50. Mật độ quan sát trên mọi bảng có thể thấp do thiếu nhãn. Ý tưởng theo mẫu, ngân sách ${data.capacity} ngày công.`
-    : `${data.date} · Chưa có game vừa khớp bộ lọc vừa có cơ chế đã nhận diện.`;
+    ? `${data.date} · Hiển thị ${data.items.length}/${data.eligible} nhóm · ${data.capacity} ngày công mỗi prototype. ${data.curated_only ? 'Chỉ dùng nhãn đã duyệt.' : 'Có thể gồm nhãn suy đoán.'} Dùng được nhãn của ${data.labeled}/${data.total} game Top 50, trong đó ${data.curated} đã duyệt.`
+    : data.missing_previous ? `${data.date} · Thiếu bảng ngày ${data.missing_previous} để đo biến động. Hãy chọn ngày có dữ liệu liền trước.`
+    : data.curated_only ? 'Chưa có game vừa khớp bộ lọc vừa có nhãn đã duyệt.'
+      : `${data.date} · Chưa có game vừa khớp bộ lọc vừa có cơ chế đã nhận diện.`;
+  const focusIndex = data.items.findIndex(item => item.mechanic === focusMechanic);
+  if (focusMechanic && focusIndex < 0) showToast('Nhóm đã rời Top 5. Chọn cơ chế trong bộ lọc để xem lại.');
   data.items.forEach((item, index) => {
     const lead = item.references[0];
+    const parts = item.score_breakdown;
     const row = document.createElement('details');
-    row.className = 'rounded-lg bg-slate-900 p-3 space-y-2';
-    row.open = index === 0;
-    row.innerHTML = `<summary class="cursor-pointer"><b class="text-teal-300">${index+1}. ${escHtml(item.mechanic)}</b> · ${item.candidates} đề xuất · ${escHtml(lead.title)} · ${lead.opportunity_score}/100${lead.effort == null ? ' tạm tính' : ''}</summary>
-      <p>Cạnh tranh trong mẫu: ${item.count} game (${item.share}%) · ${item.studios} studio có tên · ${item.compared ? `${item.rising}/${item.compared} game tăng hạng so với hôm qua` : 'Thiếu mốc hôm qua'}.</p>
-      <p class="text-white"><b>Thử nghiệm:</b> ${escHtml(item.experiment)}</p>
-      <p><b>Unity:</b> ${escHtml(item.loop)}. ${escHtml(item.scope)}</p>
-      <p><b>Đo:</b> ${escHtml(item.metric)} · ${escHtml(lead.score_label)}${lead.effort == null ? '' : ` (${lead.effort} ngày công)`}</p>`;
+    row.dataset.mechanic = item.mechanic;
+    const old = previous.get(item.mechanic);
+    row.className = 'rounded-lg bg-slate-900 p-3 space-y-3';
+    row.open = old ? old.open : index === Math.max(0, focusIndex);
+    const team = item.team;
+    const movement = team && team.base_rank !== team.rank ? ` · Hạng ${team.base_rank} → ${team.rank}` : '';
+    const original = team && item.priority_score !== item.score ? ` · Gốc ${item.score}` : '';
+    const fit = item.effort_source === 'default' ? 'Chưa ước tính · tạm dùng 12/25 điểm'
+      : item.effort_source === 'lead' ? `Theo ${lead.title} · ${item.effort} ngày công`
+      : `${item.effort}/${data.capacity} ngày công`;
+    const criteria = [['Đà tăng', parts.momentum, 35], ['Mật độ', parts.competition, 15],
+      ['Độ tin cậy', parts.evidence, 25], ['Khả thi Unity', parts.prototype_fit, 25]];
+    row.innerHTML = `<summary class="cursor-pointer leading-6"><b class="text-teal-300">${index+1}. ${escHtml(item.mechanic)}</b>
+        <b class="ml-2 text-white tabular-nums">${item.priority_score ?? item.score}/100${item.effort == null ? ' tạm tính' : ''}</b>${original}${movement}
+        <span class="ml-2 text-amber-200">${escHtml(item.decision)}</span> · ${item.candidates} game khớp bộ lọc</summary>
+      ${prototypePerformance.teamSummary(item)}
+      <dl class="grid grid-cols-2 sm:grid-cols-4 gap-2">${criteria.map(([label, value, max]) =>
+        `<div class="rounded-lg bg-slate-950/60 px-3 py-2"><dt class="text-slate-400">${label}</dt><dd class="text-base font-bold text-white tabular-nums">${value}<span class="text-xs text-slate-400">/${max}</span></dd></div>`).join('')}</dl>
+      <div class="space-y-1">
+        <p>${item.compared ? `${item.rising}/${item.compared} game tăng so với hôm trước` : 'Thiếu mốc hôm trước'} · ${item.week_compared ? `${item.week_rising}/${item.week_compared} tăng so với 7 ngày trước` : 'Thiếu mốc 7 ngày trước'}.</p>
+        <p>${item.count} game trong nhóm (${item.share}% mẫu) · ${item.studios} studio có tên · ${item.curated} nhãn đã duyệt. ${item.density_limited ? '<span class="text-amber-200">Mẫu hạn chế, điểm mật độ tối đa 7/15.</span>' : ''}</p>
+        <p>Trong 7 ngày, các game khớp bộ lọc có ${item.observed_ranks}/${item.possible_ranks} lượt ghi nhận hạng Top 50.</p>
+      </div>
+      <p class="text-teal-200">${escHtml(item.next_step)}</p>
+      <div class="border-t border-slate-700 pt-2 space-y-1">
+        <p class="text-white"><b>Thử nghiệm</b> · ${escHtml(item.experiment)}</p>
+        <p><b>Unity</b> · ${escHtml(item.loop)}. ${escHtml(item.scope)}</p>
+        <p><b>Chỉ số chơi thử</b> · ${escHtml(item.metric)}</p>
+      </div>
+      <form class="flex flex-wrap items-center gap-2">
+        <label>Ước tính riêng cho ${escHtml(item.mechanic)} (ngày công)
+          <input type="number" min="1" max="3650" placeholder="–" value="${item.effort_source === 'mechanic' ? item.effort : ''}" class="w-20 rounded-lg bg-slate-800 p-2 text-white">
+        </label>
+        <button class="rounded-lg bg-teal-800 px-3 py-2 text-white">Lưu</button>
+        <span class="text-slate-400">${escHtml(fit)}</span>
+      </form>
+      <h4 class="font-semibold text-slate-200">Game tham khảo · Mở hồ sơ để kiểm tra nhãn</h4>`;
+    bindEffortForm(row.querySelector('form'), prototypePlan.mechanic_estimates, item.mechanic);
+    if (old) row.querySelector('input').value = old.querySelector('input').value;
     for (const game of item.references) {
       const p = document.createElement('p');
       const link = designSource(game);
@@ -75,36 +152,55 @@ function renderOpportunities(data) {
       topic.scrollIntoView({block:'center'});
       topic.focus({preventScroll:true});
     };
-    row.append(ai);
+    const actions = document.createElement('div');
+    actions.className = 'flex flex-wrap gap-2';
+    actions.append(prototypeIdeas.saveButton(item, scope), ai);
+    row.append(actions);
     list.append(row);
   });
 }
 
-async function loadResearchPicks(offset = 0) {
-  const id = ++pickRequest;
+function radarFilters() {
+  return new URLSearchParams({target_date: document.getElementById('targetDate').value,
+    mechanic: document.getElementById('pickMechanic').value,
+    curated_only: document.getElementById('curatedOnly').checked,
+    country: document.getElementById('pickCountry').value, signal: document.getElementById('pickSignal').value});
+}
+
+async function loadResearchPicks(offset = 0, focusMechanic = '', radarOnly = false) {
+  // A journal write refreshes only group rankings. Paging the game list and
+  // changing the team budget can finish in either order.
+  const id = radarOnly ? null : ++pickRequest;
+  const radarId = offset ? null : ++opportunityRequest;
   const grid = document.getElementById('researchPicks');
   const status = document.getElementById('pickStatus');
   const prev = document.getElementById('prevPicks');
   const next = document.getElementById('nextPicks');
-  prev.disabled = next.disabled = true;
-  const params = new URLSearchParams({target_date: document.getElementById('targetDate').value,
-    mechanic: document.getElementById('pickMechanic').value,
-    country: document.getElementById('pickCountry').value, signal: document.getElementById('pickSignal').value, limit: 3, offset});
-  grid.replaceChildren();
+  if (!radarOnly) {
+    prev.disabled = next.disabled = true;
+    grid.replaceChildren();
+    status.textContent = 'Đang đối chiếu bảng xếp hạng…';
+  }
+  const params = radarFilters();
+  params.set('limit', 3);
+  params.set('offset', offset);
   if (!offset) {
     params.set('include_opportunities', 'true');
-    document.getElementById('opportunityList').replaceChildren();
+    if (!radarOnly) document.getElementById('opportunityList').replaceChildren();
     document.getElementById('opportunityStatus').textContent = 'Đang tổng hợp tín hiệu…';
   }
-  status.textContent = 'Đang đối chiếu bảng xếp hạng…';
   try {
+    const body = JSON.stringify(prototypePlan);
     const res = await fetch(`/api/signals/research-picks?${params}`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(prototypePlan)
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body
     });
     if (!res.ok) throw new Error(res.status);
     const {games, total, days, opportunities} = await res.json();
+    if (opportunities && radarId === opportunityRequest) renderOpportunities(opportunities, focusMechanic, {
+      target_date: opportunities.date, country: params.get('country'), signal: params.get('signal'),
+      curated_only: opportunities.curated_only, single_mechanic: !!params.get('mechanic'), plan: JSON.parse(body)
+    });
     if (id !== pickRequest) return;
-    if (opportunities) renderOpportunities(opportunities);
     prev.disabled = offset === 0;
     next.disabled = offset + games.length >= total;
     prev.onclick = () => loadResearchPicks(offset - 3);
@@ -123,7 +219,7 @@ async function loadResearchPicks(offset = 0) {
         <p class="text-slate-400 mt-1">${escHtml(`${platform} · ${game.country.toUpperCase()} · ${chart}`)}</p></div>
         <div class="text-right"><b class="text-xl text-white">${game.opportunity_score}</b><small class="block text-slate-500">/100</small></div></div>
         <div class="flex items-center justify-between gap-2"><span class="rounded-full px-2 py-1 bg-indigo-500/15 text-indigo-200 font-semibold">${escHtml(game.score_label || 'Ưu tiên nghiên cứu')}</span><b class="text-slate-300">#${game.rank}</b></div>
-        <p class="text-teal-300">${escHtml(game.mechanics.join(' / '))} <span class="text-slate-400">${escHtml(game.basis)}</span></p>
+        <p class="text-teal-300">${game.origin === 'curated' ? escHtml(game.mechanics.join(' / ')) : ''} <span class="text-slate-400">${escHtml(game.basis)}</span></p>
         <p class="text-emerald-300 font-semibold">${escHtml(reasons.join(' · '))}</p>
         ${game.early ? `<div class="rounded-lg bg-cyan-950/60 p-2 leading-relaxed text-cyan-200">
           <b>Xu hướng sớm</b> · ${game.gain_2d >= 5 ? `+${game.gain_2d} bậc sau 2 ngày` : `Tăng tại ${game.markets.length} thị trường`}
@@ -144,16 +240,7 @@ async function loadResearchPicks(offset = 0) {
         icon.src = game.icon_url;
         card.firstElementChild.prepend(icon);
       }
-      const form = card.querySelector('form');
-      form.onsubmit = event => {
-        event.preventDefault();
-        const input = form.querySelector('input');
-        const key = `${game.platform}:${game.game_id}`;
-        if (input.value) prototypePlan.estimates[key] = input.valueAsNumber;
-        else delete prototypePlan.estimates[key];
-        savePrototypePlan();
-        showToast('Đã cập nhật điểm và xếp lại danh sách.');
-      };
+      bindEffortForm(card.querySelector('form'), prototypePlan.estimates, `${game.platform}:${game.game_id}`);
       const [profile, prototype] = card.lastElementChild.querySelectorAll('button');
       profile.onclick = () => openGameModal(game.game_id, game);
       prototype.onclick = () => openGameModal(game.game_id, game, true);
@@ -161,7 +248,10 @@ async function loadResearchPicks(offset = 0) {
     }
   } catch (error) {
     if (id === pickRequest) status.textContent = 'Không tải được danh sách. Hãy thử chọn lại ngày hoặc bộ lọc.';
-    if (id === pickRequest && !offset) document.getElementById('opportunityStatus').textContent = status.textContent;
+    if (radarId === opportunityRequest) {
+      document.getElementById('opportunityList').replaceChildren();
+      document.getElementById('opportunityStatus').textContent = 'Không tải được Radar. Hãy thử chọn lại ngày hoặc bộ lọc.';
+    }
   }
 }
 
@@ -575,14 +665,36 @@ async function loadMarketReport() {
   const requestId = ++reportRequestId;
   const date = document.getElementById('targetDate').value;
   const container = document.getElementById('reportContent');
-  container.innerHTML = 'Đang biên soạn báo cáo thị trường...';
+  const period = document.getElementById('reportPeriod').value;
+  const prototypes = period === 'prototypes';
+  const copy = document.getElementById('copyReport');
+  const download = document.getElementById('downloadPrototypeWeek');
+  currentRawReport = '';
+  copy.disabled = download.disabled = true;
+  download.hidden = !prototypes;
+  document.getElementById('reportExcel').classList.toggle('hidden', prototypes);
+  document.getElementById('reportDescription').textContent = prototypes
+    ? '7 ngày tính đến ngày đã chọn · Dùng bộ lọc và ngân sách hiện tại của Radar'
+    : 'Báo cáo tự động tổng kết biến động thị trường PC & Mobile';
+  container.textContent = 'Đang biên soạn báo cáo…';
 
   try {
-    const period = document.getElementById('reportPeriod')?.value || 'daily';
-    const res = await fetch(`/api/report?target_date=${date}&period=${period}`);
+    const res = prototypes
+      ? await fetch(`/api/report/weekly-prototypes?${radarFilters()}`, {
+          method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(prototypePlan)
+        })
+      : await fetch(`/api/report?target_date=${date}&period=${period}`);
+    if (!res.ok) throw new Error(res.status);
     const data = await res.json();
     if (requestId !== reportRequestId) return;
-    currentRawReport = data.markdown || '';
+    currentRawReport = data.markdown;
+    copy.disabled = !currentRawReport;
+    if (prototypes) {
+      prototypeWeek.render(container, data);
+      download.disabled = false;
+      download.onclick = () => prototypeWeek.download(data);
+      return;
+    }
 
     let html = escHtml(currentRawReport)
       .replace(/^# (.*$)/gim, '<h1 class="text-xl font-bold text-white mt-4 mb-2">$1</h1>')
@@ -595,14 +707,20 @@ async function loadMarketReport() {
 
     container.innerHTML = html;
   } catch (err) {
-    container.innerHTML = 'Lỗi khi tạo báo cáo.';
+    if (requestId !== reportRequestId) return;
+    currentRawReport = '';
+    copy.disabled = download.disabled = true;
+    container.textContent = 'Không tạo được báo cáo. Kiểm tra ngày đã chọn và thử lại.';
   }
 }
 
-function copyReportMarkdown() {
-  if (currentRawReport) {
-    navigator.clipboard.writeText(currentRawReport);
-    showToast('Đã sao chép nội dung Markdown vào Clipboard!');
+async function copyReportMarkdown() {
+  if (!currentRawReport) return;
+  try {
+    await navigator.clipboard.writeText(currentRawReport);
+    showToast('Đã sao chép báo cáo Markdown.');
+  } catch {
+    showToast('Trình duyệt không cho phép sao chép.');
   }
 }
 

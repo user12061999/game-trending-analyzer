@@ -136,7 +136,7 @@ CATEGORIES.settings.tabs = CATEGORIES.settings.tabs.filter(t => t.id !== 'report
 function chartParams(record) {
   const params = new URLSearchParams();
   for (const key of ['platform', 'country', 'ranking_type']) if (record?.[key]) params.set(key, record[key]);
-  const target = document.getElementById('targetDate')?.value;
+  const target = record?.target_date || document.getElementById('targetDate')?.value;
   if (target) params.set('target_date', target);
   return params;
 }

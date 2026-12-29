@@ -48,13 +48,14 @@ function reviewQueue(games) {
   queue.id = 'designQueue';
   queue.className = 'rounded-xl border border-amber-700/40 p-3 space-y-2';
   queue.innerHTML = `<summary class="cursor-pointer font-semibold text-amber-200">Chờ phân loại · ${games.length} game</summary>
-    <p class="text-slate-400">Ưu tiên game tăng nhiều bậc nhất hôm nay, sau đó theo thứ hạng. Chọn game để kiểm tra và thêm nhãn.</p>
+    <p class="text-slate-400">Ưu tiên game tăng nhiều bậc nhất trong ngày đã chọn, sau đó theo thứ hạng. Chọn game để kiểm tra và thêm nhãn.</p>
     <input type="search" aria-label="Tìm game chờ phân loại" placeholder="Tìm theo tên game hoặc studio" class="w-full rounded-lg bg-slate-900 p-2">
     <div class="flex flex-wrap items-center gap-2">
       <button id="scanBatch" class="rounded-lg bg-teal-800 px-3 py-2 text-white disabled:opacity-50"></button>
       <button id="retryBatch" class="rounded-lg bg-slate-800 px-3 py-2 text-white">Thử lại lỗi</button>
       <select aria-label="Lọc kết quả quét" class="rounded-lg bg-slate-900 p-2">
         <option value="all">Tất cả</option><option value="found">Có gợi ý</option>
+        <option value="strong">Cơ chế có nhiều lần khớp</option>
         <option value="empty">Chưa có gợi ý</option><option value="error">Lỗi</option><option value="new">Chưa quét</option>
       </select>
     </div>
@@ -83,11 +84,12 @@ function reviewQueue(games) {
     const pool = searched();
     const totals = {new: 0, found: 0, error: 0, empty: 0};
     for (const game of pool) totals[state(game)]++;
-    const matches = pool.filter(g => filter.value === 'all' || state(g) === filter.value);
+    const strong = g => reviewScans.get(scanKey(g))?.suggestions?.some(s => s.dimension === 'mechanics' && s.confidence === 'Cao');
+    const matches = pool.filter(g => filter.value === 'strong' ? strong(g) : filter.value === 'all' || state(g) === filter.value);
     scan.disabled = !running && !totals.new;
     scan.textContent = running ? 'Dừng quét' : totals.new ? `Quét ${Math.min(10, totals.new)} game chưa quét` : 'Đã quét hết';
     retry.hidden = running || !totals.error;
-    status.textContent = `${progress}${totals.found} có gợi ý · ${totals.empty} chưa có gợi ý · ${totals.error} lỗi · ${totals.new} chưa quét`;
+    status.textContent = `${progress}${totals.found} có gợi ý, ${pool.filter(strong).length} có cơ chế khớp nhiều lần · ${totals.empty} chưa có gợi ý · ${totals.error} lỗi · ${totals.new} chưa quét`;
     list.replaceChildren();
     if (!matches.length) list.textContent = 'Không tìm thấy game phù hợp.';
     for (const game of matches.slice(0, count)) {
@@ -158,6 +160,7 @@ async function loadDesignRadar() {
   const country = document.getElementById('pickCountry');
   const date = document.getElementById('targetDate').value;
   const params = new URLSearchParams({target_date: date, country: country.value,
+    curated_only: document.getElementById('curatedOnly').checked,
     ranking_type: document.getElementById('designChart').value});
   results.replaceChildren();
   status.textContent = 'Đang đối chiếu các cơ chế…';
@@ -167,7 +170,9 @@ async function loadDesignRadar() {
     const data = await response.json();
     if (request !== designRequest) return;
     const scope = `${country.selectedOptions[0].textContent} · ${date}`;
-    status.textContent = `${scope} · Nhận diện ${data.identified}/${data.total} game (${data.curated} có nhãn đã lưu, ${data.identified-data.curated} suy đoán từ tên hoặc thể loại).`;
+    const origins = data.origins;
+    status.textContent = `${scope} · ${data.total} game · ${origins.curated} đã duyệt · ${origins.title} suy đoán từ tên · ${origins.genre} từ thể loại · ${origins.unknown} chưa nhận diện.`
+      + (data.curated_only ? ' Chỉ tính nhãn đã duyệt. Tắt bộ lọc để xem các gợi ý từ tên và thể loại.' : '');
     if (!data.total) {
       status.textContent = `${scope} · Không có dữ liệu Top 50 phù hợp.`;
       return;
@@ -186,7 +191,7 @@ async function loadDesignRadar() {
     for (const s of data.segments) {
       const row = document.createElement('details');
       row.className = 'rounded-lg bg-slate-900 p-2';
-      row.innerHTML = `<summary class="cursor-pointer"><b class="text-teal-300">${escHtml(s.name)}</b> · ${s.count} game (${s.share}%) · ${s.studios} studio có tên · ${s.compared ? `${s.rising}/${s.compared} game so sánh được tăng hạng` : 'Thiếu dữ liệu so sánh'}</summary>`;
+      row.innerHTML = `<summary class="cursor-pointer"><b class="text-teal-300">${escHtml(s.name)}</b> · ${s.count} game (${s.share}%) · ${s.curated} đã duyệt · ${s.studios} studio có tên · ${s.compared ? `${s.rising}/${s.compared} game so sánh được tăng hạng` : 'Thiếu dữ liệu so sánh'}</summary>`;
       row.firstElementChild.append(s.week_compared ? ` · ${s.week_rising}/${s.week_compared} tăng so với 7 ngày trước` : ' · Thiếu mốc 7 ngày');
       const filter = document.createElement('button');
       filter.className = 'mt-2 rounded-lg bg-teal-900 px-3 py-2 text-teal-100';
@@ -207,7 +212,9 @@ async function loadDesignRadar() {
       segments.append(row);
     }
     const ideas = document.getElementById('designIdeas');
-    if (!data.ideas.length) ideas.textContent = 'Chưa có game tăng hạng với cơ chế đã nhận diện.';
+    if (!data.ideas.length) ideas.textContent = data.curated_only
+      ? 'Chưa có game tăng hạng với cơ chế đã duyệt. Mở Game DNA để kiểm tra và lưu nhãn.'
+      : 'Chưa có game tăng hạng với cơ chế đã nhận diện.';
     for (const idea of data.ideas) {
       const card = document.createElement('article');
       card.className = 'rounded-xl bg-slate-900 p-3 space-y-2 leading-relaxed';

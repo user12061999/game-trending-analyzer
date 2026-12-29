@@ -1,8 +1,8 @@
 """Observed Top 50 density and design hypotheses. No external AI requests."""
 from collections import defaultdict
 from datetime import timedelta
-import re
 
+from app.analytics.gameplay_classifier import mechanic_labels
 from app.database.db import get_db_connection
 from app.database.rank_changes import chart_usable_sql
 
@@ -35,43 +35,32 @@ DESIGNS = {
            'Địa y: mở rộng thuộc địa trên đá bằng ánh sáng. Thử bản đồ có và không có sương mù.', 'Số lượt đến vùng thứ hai'),
     'Gacha': ('Thu vé → nhận vật phẩm → phối bộ', 'Hoàn thiện bộ sưu tập', 'Nhiệm vụ sưu tầm',
               'Bảo tàng lá: đổi vé miễn phí lấy lá theo mùa. Thử cho chọn một trong ba lá hoặc nhận ngẫu nhiên.', 'Tỷ lệ hoàn thành bộ đầu tiên'),
+    'Sort': ('Chọn vật → chuyển vào nhóm phù hợp', 'Tăng số nhóm', 'Bố cục mới mỗi ngày',
+             'Phân loại kiện hàng theo ký hiệu. Thử một hoặc hai ô trống để chuyển hàng tạm.', 'Số lần phải hoàn tác mỗi màn'),
+    'Block Puzzle': ('Đặt khối → lấp đầy hàng', 'Thêm hình khối mới', 'Kỷ lục số hàng liên tiếp',
+                     'Lát sàn nhà kính trên lưới 6×6. Thử cho xoay khối tự do hoặc một lần mỗi lượt.', 'Số hàng hoàn thành mỗi ván'),
+    'Word Puzzle': ('Tìm manh mối → ghép chữ thành từ', 'Mở chủ đề từ vựng', 'Một bộ chữ mỗi ngày',
+                    'Giải mật thư từ các con dấu. Thử gợi ý chữ đầu hoặc hình minh họa.', 'Thời gian tìm được từ đầu tiên'),
+    'Solitaire': ('Chọn lá hợp lệ → dọn bàn bài', 'Mở cách xếp bài mới', 'Thử lại cùng một bộ bài',
+                  'Dọn các lá có số liền kề trên ba cột. Thử cho xem trước một hoặc hai lá kế tiếp.', 'Tỷ lệ dọn hết bàn'),
+    'Auto Battler': ('Chọn đội → xếp vị trí → xem giao tranh', 'Mở tổ hợp kỹ năng', 'Đổi đội hình đối thủ',
+                     'Xếp ba robot bảo vệ vườn. Thử cho xem trước hướng tấn công của đối phương trước khi xếp.', 'Tỷ lệ đổi đội hình sau thất bại'),
+    'Battle Royale': ('Tìm trang bị → vào vùng an toàn → trụ lại', 'Thêm địa hình', 'Điểm khởi đầu thay đổi',
+                      'Đua cùng ba bot trên các tảng băng tan. Thử báo trước ô sắp chìm một hoặc ba giây.', 'Thời gian trụ lại mỗi ván'),
+    'Social Deduction': ('Quan sát → chất vấn → bỏ phiếu', 'Thêm vai trò', 'Thông tin riêng thay đổi mỗi ván',
+                         'Tìm người giấu chìa khóa qua lời khai của ba nhân vật. Thử cho hỏi một hoặc hai câu.', 'Tỷ lệ chọn đúng sau lượt hỏi đầu'),
 }
-
-KEYWORDS = {
-    'Merge': r'\bmerge\b|マージ|머지', 'Match-3': r'match[ -]?3',
-    'Puzzle': r'\b(puzzle|sort|sudoku|mahjong|block blast|spot it|find the|giải đố)\b|パズル|퍼즐',
-    'Idle': r'\b(idle|tycoon)\b', 'Simulation': r'\b(simulator|simulation|mô phỏng)\b|シミュレーション|시뮬레이션',
-    'Survival': r'\b(survival|survivor|sinh tồn)\b', 'Runner': r'\b(runner|run|dash|surfers)\b',
-    'Shooter': r'\b(shooter|fps|xạ thủ|laser tag)\b', 'Tower Defense': r'tower defense|thủ thành',
-    'Roguelike': r'rogue(like|lite)', 'MOBA': r'\bmoba\b', '4X': r'\b4x\b', 'Gacha': r'\bgacha\b',
-}
-
-
-def identify_mechanics(game, tags):
-    mechanics = tags.get('mechanics', [])
-    basis = 'Nhãn đã lưu' if mechanics else 'Chưa nhận diện'
-    if not mechanics:
-        for field, label in [('title', 'tên'), ('genre', 'thể loại')]:
-            for name, pattern in KEYWORDS.items():
-                match = re.search(pattern, game.get(field) or '', re.I)
-                if match:
-                    mechanics = [name]
-                    basis = f'Suy đoán từ {label}: {match.group()}'
-                    break
-            if mechanics:
-                break
-    return mechanics, basis
 
 
 def game_dna(game, tags):
-    mechanics, basis = identify_mechanics(game, tags)
+    labels = mechanic_labels(game, tags.get('mechanics'))
     hypotheses = []
-    for name in mechanics:
+    for name in labels['mechanics']:
         if name in DESIGNS:
             loop, progress, hook, idea, metric = DESIGNS[name]
             hypotheses.append(dict(name=name, loop=loop, progress=progress, return_hook=hook,
                                    experiment=idea, metric=metric))
-    return dict(mechanics=mechanics, basis=basis, monetization=tags.get('monetization', []),
+    return dict(**labels, monetization=tags.get('monetization', []),
                 hypotheses=hypotheses)
 
 
@@ -82,7 +71,7 @@ def saved_mechanics(conn):
     return tags
 
 
-def design_radar(end, country='', ranking_type='all'):
+def design_radar(end, country='', ranking_type='all', curated_only=False):
     yesterday = (end - timedelta(days=1)).isoformat()
     last_week = (end - timedelta(days=7)).isoformat()
     conn = get_db_connection()
@@ -115,16 +104,16 @@ def design_radar(end, country='', ranking_type='all'):
 
     groups = defaultdict(list)
     unclassified = []
-    identified = curated = 0
+    origins = dict(curated=0, title=0, genre=0, unknown=0)
     for game in games.values():
-        saved = tags[game['game_id']]
-        mechanics, basis = identify_mechanics(game, {'mechanics': saved})
-        curated += bool(saved)
-        identified += bool(mechanics)
-        if not mechanics:
+        labels = mechanic_labels(game, tags[game['game_id']])
+        origins[labels['origin']] += 1
+        if not labels['mechanics']:
             unclassified.append(game)
-        for name in mechanics:
-            groups[name].append(dict(game, basis=basis))
+        if curated_only and labels['origin'] != 'curated':
+            continue
+        for name in labels['mechanics']:
+            groups[name].append(dict(game, **labels))
 
     segments, ideas = [], []
     constraints = ('Chỉ dùng thao tác chạm.', 'Giới hạn mỗi ván trong 90 giây.',
@@ -138,6 +127,7 @@ def design_radar(end, country='', ranking_type='all'):
         changes = [g['week_gain'] for g in members if g['week_gain'] is not None]
         rising = sorted((g for g in compared if g['gain'] > 0), key=lambda g: (-g['gain'], g['rank']))
         segments.append(dict(name=name, count=len(members), studios=len(studios), compared=len(compared),
+                             curated=sum(g['origin'] == 'curated' for g in members),
                              week_compared=len(changes), week_rising=sum(v > 0 for v in changes),
                              rising=len(rising), share=round(100 * len(members) / len(games), 1), members=members))
         if rising and name in DESIGNS:
@@ -147,5 +137,6 @@ def design_radar(end, country='', ranking_type='all'):
     segments.sort(key=lambda s: (-s['count'], s['name']))
     ideas.sort(key=lambda i: (-i['source']['gain'], i['source']['rank'], i['name']))
     unclassified.sort(key=lambda g: (-max(0, g['gain'] or 0), g['rank'], g['platform'], g['game_id']))
-    return dict(total=len(games), identified=identified, curated=curated, segments=segments,
+    return dict(total=len(games), identified=len(games) - origins['unknown'], curated=origins['curated'],
+                origins=origins, curated_only=curated_only, segments=segments,
                 ideas=ideas[:5], unclassified=unclassified)

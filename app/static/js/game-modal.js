@@ -364,8 +364,9 @@ async function openGameModal(gameId, chart = {}, preview = false, review = false
     }
 
     const g = data.game;
+    if (chart.target_date) g.target_date = chart.target_date;
     renderGameDNA(data.dna);
-    setupGameplayClassifier(g, requestId, review);
+    setupGameplayClassifier(g, requestId, review, data.dna, data.gameplay_scan);
     if (review) {
       const classifier = document.getElementById('gameplayClassifier');
       classifier.parentElement.open = classifier.open = true;

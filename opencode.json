@@ -2,6 +2,68 @@
   "$schema": "https://opencode.ai/config.json",
   "model": "xingchi/gpt-6.1-sol",
   "providers": {
+    "xingchi-claude": {
+      "name": "Xingchi Claude",
+      "package": "@opencode/ai/providers/anthropic-compatible",
+      "settings": {
+        "baseURL": "https://api.xingchiapi.com/v1",
+        "apiKey": "{file:~/.config/opencode/secrets/xingchi.key}"
+      },
+      "models": {
+        "claude-fable-5-2": {
+          "name": "Claude Fable 5.2",
+          "limit": { "context": 1000000, "output": 128000 },
+          "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] },
+          "body": { "thinking": { "type": "adaptive" }, "output_config": { "effort": "high" } },
+          "variants": [
+            { "id": "low", "body": { "output_config": { "effort": "low" } } },
+            { "id": "medium", "body": { "output_config": { "effort": "medium" } } },
+            { "id": "high", "body": { "output_config": { "effort": "high" } } },
+            { "id": "xhigh", "body": { "output_config": { "effort": "xhigh" } } },
+            { "id": "max", "body": { "output_config": { "effort": "max" } } }
+          ]
+        },
+        "claude-mythos-5-2": {
+          "name": "Claude Mythos 5.2",
+          "limit": { "context": 1000000, "output": 128000 },
+          "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] },
+          "body": { "thinking": { "type": "adaptive" }, "output_config": { "effort": "high" } },
+          "variants": [
+            { "id": "low", "body": { "output_config": { "effort": "low" } } },
+            { "id": "medium", "body": { "output_config": { "effort": "medium" } } },
+            { "id": "high", "body": { "output_config": { "effort": "high" } } },
+            { "id": "xhigh", "body": { "output_config": { "effort": "xhigh" } } },
+            { "id": "max", "body": { "output_config": { "effort": "max" } } }
+          ]
+        },
+        "claude-opus-5-5": {
+          "name": "Claude Opus 5.5",
+          "limit": { "context": 1000000, "output": 128000 },
+          "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] },
+          "body": { "thinking": { "type": "adaptive" }, "output_config": { "effort": "medium" } },
+          "variants": [
+            { "id": "low", "body": { "output_config": { "effort": "low" } } },
+            { "id": "medium", "body": { "output_config": { "effort": "medium" } } },
+            { "id": "high", "body": { "output_config": { "effort": "high" } } },
+            { "id": "xhigh", "body": { "output_config": { "effort": "xhigh" } } },
+            { "id": "max", "body": { "output_config": { "effort": "max" } } }
+          ]
+        },
+        "claude-sonnet-5-5": {
+          "name": "Claude Sonnet 5.5",
+          "limit": { "context": 1000000, "output": 128000 },
+          "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] },
+          "body": { "thinking": { "type": "adaptive" }, "output_config": { "effort": "high" } },
+          "variants": [
+            { "id": "low", "body": { "output_config": { "effort": "low" } } },
+            { "id": "medium", "body": { "output_config": { "effort": "medium" } } },
+            { "id": "high", "body": { "output_config": { "effort": "high" } } },
+            { "id": "xhigh", "body": { "output_config": { "effort": "xhigh" } } },
+            { "id": "max", "body": { "output_config": { "effort": "max" } } }
+          ]
+        }
+      }
+    },
     "xingchi": {
       "name": "Xingchi",
       "package": "@opencode/ai/providers/openai-compatible/responses",
