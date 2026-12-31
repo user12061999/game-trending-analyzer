@@ -4,6 +4,8 @@ Hệ thống phân tích xu hướng thị trường game **Mobile (iOS & Androi
 
 📍 Lộ trình phát triển, việc tiếp theo và hạn chế đã biết: xem [ROADMAP.md](ROADMAP.md).
 
+📝 Các điểm chưa chắc chắn, dữ liệu còn thiếu và cách bổ sung nguồn: [DATA_UNCERTAINTIES.md](DATA_UNCERTAINTIES.md).
+
 ---
 
 ## 🌟 Tính Năng Nổi Bật
@@ -65,7 +67,11 @@ Hệ thống phân tích xu hướng thị trường game **Mobile (iOS & Androi
 
 **Điều hướng:** nhóm Thị Trường chứa các công cụ nghiên cứu và Báo Cáo Ngày/Tuần. Các generator, simulator và thư viện ý tưởng được chuyển sang **Công Cụ Thử Nghiệm & Tham Khảo**.
 
+**Báo cáo tuần PDF:** mở **Thị Trường → Báo Cáo Ngày / Tuần**, chọn **Hàng Tuần** và ngày kết thúc, đợi báo cáo tải xong rồi bấm **Tải PDF tuần**. PDF đối chiếu hai kỳ 7 ngày, ghi độ phủ từng ngày/bảng, ngày chưa có BXH, vào/rời Top, tín hiệu và nguồn của cả hai kỳ. Doanh thu/lượt tải được ghi rõ là ước tính khi có hiển thị. Tệp có font tiếng Việt và Nhật/Hàn/Trung nhúng, tạo cục bộ từ SQLite; thao tác tải PDF không gọi AI, tải nguồn hay lưu thêm báo cáo vào database. Audit dùng cấu hình nguồn hiện tại, không tự xác nhận lịch sử cũ. Nút này chỉ có ở báo cáo tuần; gửi PDF kèm bản tin chưa được tích hợp.
+
 **Cập nhật 10/12/2026:** crawl bù theo từng nguồn; Radar có quản lý/xác minh nguồn phát hành; DeepSeek có lịch sử 7/30/90 ngày, dẫn chứng và bản phân tích đã lưu; kết nối feed CSV BXH Android tự động; cảnh báo riêng cho Watchlist.
+
+**Cập nhật 30/12/2026:** nhập CSV doanh thu qua xem trước và kiểm tra trùng/kỳ đo; đối chiếu ngưỡng cảnh báo theo độ phủ lịch sử; kiểm tra thử feed Android trước khi lưu; Creative/Blue Ocean có nguồn phương pháp và danh sách dữ liệu thiếu. Chưa có số doanh thu hoặc feed Android thật được cung cấp trong đợt này.
 
 ---
 
@@ -87,7 +93,23 @@ File sẽ tự động kích hoạt môi trường ảo và mở trình duyệt 
 python run.py
 ```
 
+Khi cập nhật phiên bản trong môi trường ảo đã có, chạy `.\.venv\Scripts\python.exe -m pip install -r requirements.txt` để bổ sung thư viện mới, gồm ReportLab cho xuất PDF. Font PDF và giấy phép được đóng gói tại `app/assets/fonts/`, không cần cài font hệ thống.
+
 Sau khi chạy, mở trình duyệt web và truy cập: **`http://127.0.0.1:8888`**
+
+### Thư viện giao diện cục bộ
+
+Tailwind CSS **3.4.17**, Chart.js **4.6.1** và Lucide **1.77.0** đã được đóng gói trong `app/static/vendor/`. Dashboard tải CSS, biểu đồ và biểu tượng từ máy đang chạy ứng dụng; không cần CDN hoặc Node.js khi sử dụng. Bản pitch deck HTML xuất ra có CSS nhúng để mở và in khi không có mạng. Crawl, AI và ảnh từ cửa hàng vẫn cần kết nối Internet; ảnh tải lỗi dùng biểu tượng Radar cục bộ.
+
+Khi sửa lớp Tailwind trong template, JavaScript hoặc pitch deck, lập trình viên cần Node.js **22 trở lên** rồi chạy:
+
+```powershell
+npm ci --ignore-scripts
+npm run build:frontend
+npm run check:frontend
+```
+
+Commit các tệp đã tạo trong `app/static/vendor/` cùng thay đổi giao diện. `manifest.json` ghi phiên bản, giấy phép và SHA-256 của từng tệp; giấy phép gốc nằm cùng thư mục. CI biên dịch lại để kiểm tra các tệp đã commit còn khớp nguồn. Dùng tên lớp đầy đủ khi đổi màu/trạng thái bằng JavaScript để Tailwind đưa chúng vào CSS.
 
 ---
 
@@ -111,6 +133,8 @@ Sao chép `.env.example` thành `.env` rồi điền giá trị. File `.env` và
 
 Việc crawl bù được kiểm tra theo **cửa hàng + quốc gia + loại bảng**, không dựa vào một snapshot bất kỳ. Nguồn chính thức thiếu rank trong Top N vẫn được đánh dấu chưa đầy đủ; mẫu tìm kiếm/SteamSpy có dữ liệu được tính là đã thu thập, không mang nghĩa có BXH đầy đủ. Server thử lại các nguồn thiếu mỗi giờ. Tại **Tín Hiệu Thị Trường → Sức Khỏe Dữ Liệu**, xem tiến độ từng nguồn và bấm **Crawl lại nguồn lỗi / thiếu**, hoặc thử lại riêng một nguồn. Các bảng đã đầy đủ được giữ nguyên khi chạy bù.
 
+Để đối chiếu lịch sử mà không ghi database, chạy `python scripts/audit_crawl_coverage.py --days 30`. Báo cáo và bảng Sức Khỏe Dữ Liệu phân biệt ngày thiếu snapshot, snapshot cũ chưa có bằng chứng đầy đủ và nguồn hiện tại còn thiếu/lỗi; xác nhận Top N phải khớp các dòng thực sự đã lưu, rank và xuất xứ. Phạm vi đối chiếu dùng cấu hình nguồn hiện tại; không tái tạo dữ liệu hay chứng nhận đầy đủ cho quá khứ.
+
 ### 🕕 Crawl tự động kể cả khi không mở Dashboard
 
 Chạy một lần (không cần quyền admin):
@@ -121,10 +145,37 @@ powershell -ExecutionPolicy Bypass -File scripts\install_scheduled_tasks.ps1
 
 Lệnh này tạo 2 tác vụ trong Windows Task Scheduler (thư mục `\GameTrendAnalyzer\`):
 
-- **Daily Crawl** — chạy `scripts\crawl_once.py` lúc 06:00 và 18:00 (lần 18:00 là lưới an toàn). Script chỉ chạy lại nguồn thiếu/lỗi/chưa đủ Top N và Windows tự chạy bù khi máy bật lại nếu lỡ giờ. Lượt crawl còn nguồn thiếu trả exit code 1 để tiện giám sát. Log ở `data\logs\`.
-- **Weekly DB Backup** — Chủ nhật 12:00 sao lưu database vào `dataackups\`, giữ 8 bản mới nhất.
+- **Daily Crawl** — chạy `scripts\crawl_once.py` tại các mốc 06:00 và 18:00, thử lại mỗi giờ và sau khi đăng nhập 1 phút. Chỉ chạy lại nguồn thiếu/lỗi/chưa đủ Top N; có chạy bù khi lỡ giờ và cần kết nối mạng. Lượt crawl còn nguồn thiếu trả exit code 1 để tiện giám sát. Log ở `data\logs\`.
+- **Weekly DB Backup** — Chủ nhật 12:00 sao lưu database vào `data\backups\`, giữ 8 bản mới nhất; sao lưu cục bộ không cần mạng.
 
-Web server và tác vụ dùng chung khóa `data\crawl.lock` nên không bao giờ crawl trùng nhau. Tùy chọn: `-CrawlTime 07:30` để đổi giờ, `-Uninstall` để gỡ. Crawl thủ công: `.\.venv\Scripts\python scripts\crawl_once.py --force`.
+Cả hai tác vụ chỉ chạy khi tài khoản đã đăng nhập Windows, không lưu mật khẩu. Web server và tác vụ dùng chung khóa `data\crawl.lock` để tránh crawl trùng nhau. Tùy chọn: `-CrawlTime 07:30` để đổi giờ, `-Preview` để xem kế hoạch mà không cài tác vụ, `-Uninstall` để gỡ. Crawl thủ công: `.\.venv\Scripts\python scripts\crawl_once.py --force`.
+
+### Chạy nền trước khi đăng nhập Windows
+
+Trên Windows x64, có thể chuyển từ hai tác vụ trên sang dịch vụ `GameTrendAnalyzerWorker`. Dịch vụ dùng tài khoản `NT AUTHORITY\LocalService`, chạy riêng với dashboard và không mở trình duyệt. Máy cần bật, ổ chứa dự án phải sẵn sàng khi khởi động và nguồn crawl cần kết nối mạng. Dịch vụ đọc cấu hình dự án, bao gồm `.env`, và không kế thừa biến môi trường riêng của người đang đăng nhập.
+
+Từ thư mục dự án, dùng PowerShell thông thường để chuẩn bị một lần. Bước chuẩn bị tải Python 3.12.10 và WinSW 2.15.0, kiểm tra SHA-256, cài các thư viện vào thư mục tạm riêng và kiểm tra chúng trước khi thay bộ chạy trong `data\windows-service`. Hai lệnh sau `--prepare` chỉ đọc trạng thái.
+
+```powershell
+.\.venv\Scripts\python.exe -I -B scripts\prepare_windows_service.py --prepare
+.\.venv\Scripts\python.exe -I -B scripts\prepare_windows_service.py --check
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\manage_windows_service.ps1 -Preview
+```
+
+Khi `ready` và `runtime_ready` đều là `true`, mở PowerShell với quyền **Run as administrator** tại thư mục dự án để cài.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\manage_windows_service.ps1 -Install
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\manage_windows_service.ps1 -Status
+```
+
+Trình cài lưu định nghĩa và trạng thái hai lịch trong `data\windows-service\task-backup.json`. Nó chỉ tạm tắt lịch đã bật sau khi xác nhận dịch vụ chạy đúng tài khoản, đúng tiến trình Python và có tín hiệu hoạt động mới. Nếu cài lỗi, trình cài thử khôi phục trạng thái ban đầu. Giữ tệp khôi phục cho tới khi đã gỡ xong.
+
+- Worker kiểm tra nguồn còn thiếu khi khởi động, lúc 06:00 và 18:00 theo giờ máy, sau đó thử lại mỗi giờ. Có thể đổi mốc đầu trong `.env`. Khi đang có lượt crawl khác, worker chờ 60 giây trước khi thử lại. Worker chỉ lấy dữ liệu ngày hiện tại.
+- Sau lượt crawl, worker sao lưu SQLite nếu chưa ghi nhận sao lưu thành công cho kỳ gần nhất tính từ trưa Chủ nhật. Lần chạy đầu có thể tạo bản sao ngay. Tám bản tự động mới nhất được giữ lại, các bản đặt tên riêng trước nâng cấp được giữ ngoài vòng dọn dẹp.
+- Dùng `-Status` để xem `service.state` và `worker.updated_at`. Worker ghi trạng thái khoảng 30 giây một lần vào `data\background-worker-state.json`. Kiểm tra thêm `last_crawl`, `last_backup` và nhật ký trong `data\logs`. Mã 0 của crawl có thể có nghĩa các nguồn đã đủ từ trước.
+- Thay `-Install` bằng `-Stop` để tạm dừng hoặc `-Start` để chạy tiếp. Lệnh dừng cho tác vụ đang chạy tối đa 90 giây để hoàn tất. Hai lịch cũ vẫn tạm tắt khi chỉ dừng dịch vụ.
+- Dùng `-Uninstall` để gỡ và khôi phục trạng thái ban đầu của hai lịch. Trình gỡ giữ nguyên lịch đã được chỉnh sửa riêng và báo mục cần kiểm tra. Nếu khôi phục gián đoạn, xử lý lỗi rồi chạy lại `-Uninstall`. Gỡ trước khi di chuyển dự án hoặc chuẩn bị lại bộ chạy khi đổi `requirements.txt`.
 
 ### 🔔 Cảnh báo Discord / Telegram
 
@@ -173,6 +224,7 @@ Tại **Tổng quan → Cạnh tranh & ý tưởng trong ngày**, bật **Auto R
 - **Dẫn chứng DeepSeek:** chọn cửa sổ 7/30/90 ngày; snapshot giữ đúng cửa hàng/quốc gia/loại bảng, review và sự kiện giữ đúng kỳ. Nhận định liên kết tới ID dữ liệu đã gửi và URL gốc nếu có; ID dẫn chứng không tồn tại bị loại bỏ và nhận định thiếu dẫn chứng được ghi thành giả thuyết. Có dẫn chứng không bảo đảm diễn giải AI đúng. Mỗi lần gọi thành công lưu một bản riêng; mở lịch sử không gọi LLM.
 - **Giả lập:** dữ liệu tạo bởi nút "Simulate" trong MMP Stream được gắn nhãn **DEMO** và đếm riêng.
 - **Steam offline:** khi không gọi được Steam API, giao diện hiển thị `N/A` kèm cảnh báo thay vì số liệu mẫu.
+- **Review Steam:** Review Miner, thống kê Steam và Watchlist dùng `IUserReviewsService/GetAppReviews` chính thức, không cần API key. Mẫu phân tích lấy review mới nhất ở mọi ngôn ngữ, gồm mọi loại mua, không đại diện riêng quốc gia đang chọn. Steam dùng phiếu khuyên/không khuyên chơi, không có thang sao. Lỗi kết nối, giới hạn truy cập và phản hồi không hợp lệ được phân biệt với mẫu rỗng; Watchlist lưu lý do lỗi mà không xóa review đã thu thập.
 - **Mobile "global":** cả hai crawler mobile đều bỏ qua `global`; không dùng dữ liệu US để đại diện toàn cầu. Dữ liệu Google Play cũ ghi `global` được giữ nguyên để đối chiếu, với `source_country=us`.
 - **Google Play:** thứ tự tìm kiếm được lưu là `search_free` / `search_grossing`, hiển thị riêng. Các bản ghi cũ được nhận diện là `search_results` khi nâng cấp schema và cũng bị loại khỏi mô hình tài chính/tín hiệu thị trường.
 - **SteamSpy:** mẫu hoạt động không phải BXH bán chạy; không dùng mẫu này cho breakout hay ước tính doanh thu theo rank.
@@ -204,7 +256,7 @@ d:\game-trending-analyzer\
 ├── requirements-dev.txt         # Thư viện test (pytest)
 ├── .env.example                 # Mẫu cấu hình (copy thành .env)
 ├── data/game_trends.db          # SQLite snapshot lịch sử (git-ignored)
-├── scripts/                     # crawl_once.py, backup_db.py, install_scheduled_tasks.ps1
+├── scripts/                     # Crawl, backup, Task Scheduler, worker và trình cài dịch vụ Windows
 ├── tests/                       # Pytest: delta rank, mô hình doanh thu, tín hiệu thị trường, smoke test API
 └── app/
     ├── main.py                  # Tạo FastAPI app, lifespan (lịch crawl), mount static, gắn routers
@@ -231,14 +283,19 @@ d:\game-trending-analyzer\
 - `GET /api/genres`: Dữ liệu phân bổ thể loại cho biểu đồ.
 - `POST /api/crawl`: Kích hoạt crawl dữ liệu mới ngay lập tức.
 - `GET /api/crawl/status`: Xem lịch sử và trạng thái crawl gần nhất.
+- `GET /api/crawl/coverage?days=30&end_date=YYYY-MM-DD`: audit 1–90 ngày theo cấu hình nguồn hiện tại, phân biệt bảng đầy đủ, thiếu và lịch sử chưa xác minh.
 - `POST /api/crawl/retry`: chạy lại nguồn lỗi/thiếu; nhận `source_key` để chọn một nguồn hoặc `android_only=true` để chỉ chạy feed Android.
 - `GET /api/report`: Bản tóm tắt thị trường dạng bài viết.
+- `GET /api/report/weekly.pdf?target_date=YYYY-MM-DD`: tải PDF hai kỳ 7 ngày. Bỏ ngày để dùng ngày snapshot mới nhất; ngày tương lai hoặc trước `0001-01-14` trả 422. Không ghi thêm bản lưu báo cáo khi xuất.
 - `GET /api/export/excel`: Tải toàn bộ bảng xếp hạng ra file `.xlsx`.
 - `GET /api/export/csv`: Tải bảng xếp hạng ra file `.csv`.
 - `GET /api/signals/data-health`: Trạng thái từng nguồn crawl, số ngày có dữ liệu trong 30 ngày.
 - `GET /api/signals/sustained-breakouts`: Game tăng hạng bền vững (`window_days`, `platform`, `country`, `min_net_gain`).
 - `GET /api/signals/genre-trends`: Tỷ trọng thể loại tuần này vs tuần trước (`platform`, `country`, `top_n_rank`).
 - `GET /api/calibration` · `POST /api/calibration` · `DELETE /api/calibration/{id}`: Quản lý điểm doanh thu thật & hệ số hiệu chỉnh.
+- `GET /api/calibration/import-template` · `GET /api/calibration/readiness`: mẫu CSV trống và độ sẵn sàng dữ liệu theo cửa hàng/quốc gia/loại bảng.
+- `POST /api/calibration/import/preview` · `POST /api/calibration/import`: kiểm tra rồi xác nhận nhập CSV nguyên lô, chống trùng và phát hiện dữ liệu đã đổi sau xem trước.
+- `GET /api/alerts/tuning?days=14&target_per_day=3&end_date=YYYY-MM-DD`: đối chiếu ngưỡng theo lịch sử, không gửi tin/không tự thay cấu hình; không đề xuất khi thiếu độ phủ.
 - `GET /api/game/{game_id}/revenue-history`: Doanh thu/lượt tải **ước tính** theo ngày, kèm `data_quality`.
 - `GET /api/game/{game_id}` và `/history`: nhận `platform`, `country`, `ranking_type`, `days`, `target_date` để giữ đúng ngữ cảnh bảng.
 - `GET /api/deepseek/topics` · `GET/POST /api/deepseek/config`: danh sách chủ đề và cấu hình DeepSeek, API chỉ trả key đã che.
@@ -246,6 +303,7 @@ d:\game-trending-analyzer\
 - `GET /api/deepseek/history?game_id=...&platform=...&country=...&ranking_type=...` · `GET /api/deepseek/history/{id}`: xem các bản phân tích và dẫn chứng đã lưu.
 - `POST /api/radar/entries` · `PUT /api/radar/entries/{id}`: quản lý thông tin game sắp ra mắt, nguồn và trạng thái xác minh.
 - `GET/PUT /api/intelligence/android/source`: cấu hình feed Android (không trả token thô).
+- `POST /api/intelligence/android/source/test`: kiểm tra cấu hình chưa lưu cho các bảng hôm nay; không lưu config, snapshot hoặc tự bật crawl.
 - `GET /api/research/game/{game_id}?days=30&platform=mobile_appstore&ranking_type=top_grossing`: các chuỗi quốc gia cùng định nghĩa bảng và mốc sự kiện.
 - `POST /api/research/game/{game_id}/events`: thêm mốc với `event_date`, `event_type`, `title`, `source_url` HTTP(S), `notes` tùy chọn.
 - `DELETE /api/research/events/{event_id}`: xóa riêng một mốc sự kiện.

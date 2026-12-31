@@ -122,6 +122,15 @@ def configure_android_source(payload: AndroidSourceInput):
         raise HTTPException(422, str(exc)) from exc
 
 
+@router.post("/android/source/test")
+def test_android_source(payload: AndroidSourceInput):
+    from app.services.android_source import test_source_settings
+    try:
+        return test_source_settings(payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 class SegmentInput(BaseModel):
     mechanics: list[str] = Field(default_factory=list, max_length=20)
     monetization: list[str] = Field(default_factory=list, max_length=20)

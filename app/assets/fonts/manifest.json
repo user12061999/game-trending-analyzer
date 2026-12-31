@@ -1,0 +1,12 @@
+{
+  "repository": "notofonts/noto-cjk",
+  "revision": "f8d157532fbfaeda587e826d4cd5b21a49186f7c",
+  "source_url": "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/Variable/TTF/NotoSansCJKkr-VF.ttf",
+  "source_sha256": "7715af52f5fe77153ce5678546258993982d2da61abea8d25fb89eb5aaec5ca6",
+  "license_url": "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/LICENSE",
+  "output": "RadarReportSans-Regular.ttf",
+  "sha256": "b166b68b2c67b132659387387588532412875c58ab46ba7f8d1799730029f98d",
+  "license": "SIL Open Font License 1.1",
+  "fonttools_version": "4.69.1",
+  "transformation": "Instantiate wght=400; subset to all encoded Unicode characters without optional OpenType layout features; rename family to Radar Report Sans."
+}

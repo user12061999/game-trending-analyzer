@@ -40,14 +40,15 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
 
 @router.get("/api/mobile/blue-ocean")
 async def get_blue_ocean_api(classification: Optional[str] = Query(None)):
-    """Returns market saturation matrix, blue oceans, and aging monopolies."""
+    """Return design hypotheses; market opportunity has not been measured."""
     niches = blue_ocean_finder.get_market_niches(classification=classification)
     aging = blue_ocean_finder.get_aging_monopolies()
     stats = blue_ocean_finder.get_market_overview_stats()
     return {
         "stats": stats,
         "niches": niches,
-        "aging_monopolies": aging
+        "aging_monopolies": aging,
+        "reference_context": blue_ocean_finder.get_reference_context(),
     }
 
 # --- ASO Visual Lab & Metadata Audit Endpoints ---
@@ -246,7 +247,7 @@ async def evaluate_rice_api(request: Request):
 
 # --- Mobile Specialization Intelligence Endpoints (Review/Churn, ASO, LiveOps) ---
 @router.get("/api/mobile/reviews/{game_id}")
-async def get_mobile_reviews_api(game_id: str, title: Optional[str] = Query(None), platform: Optional[str] = Query("mobile")):
+def get_mobile_reviews_api(game_id: str, title: Optional[str] = Query(None), platform: Optional[str] = Query("mobile")):
     """Returns Sentiment breakdown, Churn drivers, Retention hooks and Studio Attack Playbook."""
     result = review_miner.analyze_reviews(game_id=game_id, game_title=title or "", platform=platform)
     return result

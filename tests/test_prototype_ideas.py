@@ -1,11 +1,13 @@
 """A saved Radar idea is a frozen observation, not a live query or a simulated playtest."""
+from contextlib import closing
 from datetime import timedelta
+import json
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.analytics.segments import set_segments
-from app.database.db import init_db
+from app.database.db import get_db_connection, init_db
 from tests.conftest import make_record
 
 
@@ -65,8 +67,49 @@ def test_idea_preserves_scope_score_and_history_when_radar_changes(client, today
     assert 'snapshot' not in row and 'history' not in row
 
 
+def test_saved_radar_freezes_dated_ranks_labels_and_five_day_plan(client, today, insert):
+    insert([make_record('a', rank, today - timedelta(days=age), country='vn', title='Merge')
+            for age, rank in [(7, 35), (6, 27), (2, 22)]])
+    source = radar_idea(client, today, country='vn', signal='surge')
+    card = source['displayed']
+    idea = client.post(URL, json=source).json()['idea']
+    saved = idea['snapshot']
+    assert saved['rank_dates'] == [(today - timedelta(days=d)).isoformat() for d in range(7, -1, -1)]
+    game, = saved['references']
+    assert game['week_rank'] == 35 and game['ranks'] == [27, None, None, None, 22, 14, 2]
+    assert game['mechanics'] == ['Merge'] and game['evidence'] == card['references'][0]['evidence']
+    assert game['evidence'][0]['quote'] == 'Merge'
+    assert 'effort' not in game and 'unrelated' not in str(saved)
+    assert len(saved['five_day_plan']['days']) == 5
+    for key in ('five_day_plan', 'scope', 'unity_template', 'density', 'week_compared', 'week_rising'):
+        assert saved[key] == card[key]
+    # A later backfill and reclassification must not change the original gaps or labels.
+    insert([make_record('a', 24, today - timedelta(days=3), country='vn', title='Merge')])
+    set_segments('a', ['Idle'], [])
+    assert client.get(f"{URL}/{idea['id']}").json()['snapshot'] == saved
+    assert change(client, idea, PLAN)['snapshot'] == saved
+
+
+def test_legacy_radar_snapshot_can_be_reopened_and_used_without_backfilling(client, today):
+    source = radar_idea(client, today)
+    idea = client.post(URL, json=source).json()['idea']
+    saved = idea['snapshot']
+    for key in ('rank_dates', 'density', 'five_day_plan', 'unity_template'):
+        saved.pop(key)
+    for game in saved['references']:
+        for key in ('ranks', 'week_rank', 'streak', 'markets', 'mechanics', 'evidence'):
+            game.pop(key)
+    with closing(get_db_connection()) as conn, conn:
+        conn.execute('UPDATE prototype_ideas SET snapshot_json=? WHERE id=?', (json.dumps(saved), idea['id']))
+    init_db()
+    assert client.post(URL, json=source).json() == {'created': False, 'idea': idea}
+    assert client.get(f"{URL}/{idea['id']}/gdd").status_code == 200
+    assert change(client, idea, PLAN)['snapshot'] == saved
+
+
 def test_save_rejects_changed_or_missing_sources_and_keeps_independent_filters(client, today):
     source = radar_idea(client, today)
+    assert client.post(URL, json=dict(source, target_date='0001-01-07')).status_code == 422
     fake = dict(source['displayed'], score=100)
     assert client.post(URL, json=dict(source, displayed=fake)).status_code == 409
     assert client.post(URL, json=dict(source, curated_only=True)).status_code == 409

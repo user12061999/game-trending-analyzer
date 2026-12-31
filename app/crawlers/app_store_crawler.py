@@ -49,7 +49,11 @@ class AppStoreCrawler:
                         entries = [entries]
 
                     for rank, entry in enumerate(entries, start=1):
-                        app_id = entry.get("id", {}).get("attributes", {}).get("im:id", "")
+                        app_id = str(entry.get("id", {}).get("attributes", {}).get("im:id", "")).strip()
+                        if not app_id.isdecimal() or int(app_id) <= 0:
+                            # Keep the feed's original rank positions. A missing identity
+                            # leaves a visible gap instead of a fabricated ios_ game.
+                            continue
                         title = entry.get("im:name", {}).get("label", "Unknown Game")
                         developer = entry.get("im:artist", {}).get("label", "Unknown Developer")
                         genre = entry.get("category", {}).get("attributes", {}).get("label", "Mobile Game")

@@ -19,6 +19,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Verify committed frontend assets
+        run: npm run check:frontend
       - run: python -m pip install -r requirements.txt -r requirements-dev.txt
       - run: python -m pytest -q
       - name: Check dashboard JavaScript

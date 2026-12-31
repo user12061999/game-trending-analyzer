@@ -14,6 +14,15 @@ from app.database.db import get_db_connection, save_upcoming_games, get_upcoming
 from app.services.chart_sources import record_chart_run
 from app.services.crawl_coverage import daily_coverage, expected_sources
 from tests.conftest import make_record, days_ago
+from app.data_quality import infer_rank_source
+
+
+def _source_records(source, count=None):
+    return [dict(make_record(f"{source['platform']}-{source['ranking_type']}-{rank}", rank, days_ago(0),
+                             platform=source['platform'], country=source['country'], ranking_type=source['ranking_type']),
+                 rank_source=infer_rank_source(source['platform'], source['ranking_type']),
+                 source_url='https://source.example/chart')
+            for rank in range(1, (source['top_n'] if count is None else count) + 1)]
 
 
 @pytest.fixture
@@ -31,9 +40,11 @@ def test_recovery_selects_only_failed_partial_and_never_attempted_sources(temp_d
     monkeypatch.setattr(config, "DATA_DIR", temp_db.parent)
     specs = expected_sources(["vn"])
     for index, source in enumerate(specs[:-1]):
-        record_chart_run([{"rank": 1}], source["platform"], source["country"], source["ranking_type"], source["top_n"],
+        rows = _source_records(source, 0 if index == 0 else 1 if index == 2 else source['top_n'])
+        insert(rows)
+        record_chart_run(rows, source["platform"], source["country"], source["ranking_type"], source["top_n"],
                          status="failed" if index == 0 else "success", complete=index != 2)
-    insert([make_record("untouched", 1, days_ago(0), country="vn")])
+    insert([make_record("untouched", 1, days_ago(0), country="us")])
     before = daily_coverage(["vn"])
     pending = {s["key"] for s in before["sources"] if s["status"] != "complete"}
     assert before["pending"] == 3
@@ -44,7 +55,9 @@ def test_recovery_selects_only_failed_partial_and_never_attempted_sources(temp_d
         def run_full_crawl(self, countries=None, sources=None):
             self.calls.append({s["key"] for s in sources})
             for s in sources:
-                record_chart_run([{"rank": 1}], s["platform"], s["country"], s["ranking_type"], s["top_n"], complete=True)
+                from app.crawlers.orchestrator import CrawlerOrchestrator
+                CrawlerOrchestrator()._save_batch(_source_records(s), s['platform'], s['country'],
+                                                 s['ranking_type'], s['top_n'], s['source_name'])
             return {"total_items": len(sources)}
 
     collector = Collector()
@@ -69,8 +82,12 @@ def test_lone_snapshot_and_yesterday_runs_do_not_complete_today(temp_db, insert)
 
 
 def test_search_sample_is_successful_but_partial_official_chart_needs_repair(temp_db):
+    from app.database.db import save_snapshot_batch
     for platform, kind, count in (("mobile_googleplay", "search_free", 30), ("mobile_appstore", "top_free", 50)):
-        record_chart_run([{"rank": 1}], platform, "vn", kind, count)
+        rows = [dict(make_record('sample', 1, days_ago(0), platform=platform, country='vn', ranking_type=kind),
+                     rank_source=infer_rank_source(platform, kind))]
+        save_snapshot_batch(rows)
+        record_chart_run(rows, platform, "vn", kind, count)
     sources = {s["key"]: s for s in daily_coverage(["vn"])["sources"]}
     assert sources["mobile_googleplay:vn:search_free"]["status"] == "complete"
     assert sources["mobile_appstore:vn:top_free"]["status"] == "partial"

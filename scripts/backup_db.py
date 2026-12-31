@@ -4,6 +4,8 @@ Uses SQLite's online backup API, so it is safe to run while the app is crawling.
 """
 
 import argparse
+from contextlib import closing
+import re
 import sqlite3
 import sys
 from datetime import datetime
@@ -23,18 +25,26 @@ def backup(keep: int = 8, backup_dir: Path = None) -> Path:
     backup_dir.mkdir(parents=True, exist_ok=True)
     dest_path = backup_dir / f"{src_path.stem}_{datetime.now():%Y-%m-%d_%H%M%S}.db"
 
-    src = sqlite3.connect(src_path)
-    dest = sqlite3.connect(dest_path)
+    temporary = dest_path.with_suffix('.db.tmp')
+    # Publish only a verified SQLite file. Reserve this slot before opening it
+    # so a simultaneous manual backup cannot write into the same destination.
+    temporary.touch(exist_ok=False)
     try:
-        src.backup(dest)
-        ok = dest.execute("PRAGMA integrity_check").fetchone()[0]
-        if ok != "ok":
-            raise RuntimeError(f"Backup integrity check failed: {ok}")
+        with closing(sqlite3.connect(src_path.resolve().as_uri() + '?mode=ro', uri=True)) as src, \
+                closing(sqlite3.connect(temporary)) as dest:
+            src.backup(dest)
+            ok = dest.execute("PRAGMA integrity_check").fetchone()[0]
+            if ok != "ok":
+                raise RuntimeError(f"Backup integrity check failed: {ok}")
+        if dest_path.exists():
+            raise FileExistsError(dest_path)
+        temporary.rename(dest_path)
     finally:
-        dest.close()
-        src.close()
+        temporary.unlink(missing_ok=True)
 
-    copies = sorted(backup_dir.glob(f"{src_path.stem}_*.db"))
+    # Named pre-upgrade snapshots are manual copies and must never be rotated.
+    generated = re.compile(re.escape(src_path.stem) + r"_\d{4}-\d{2}-\d{2}_\d{6}\.db")
+    copies = sorted(p for p in backup_dir.glob('*.db') if generated.fullmatch(p.name))
     for old in copies[:-keep] if keep > 0 else []:
         old.unlink()
     return dest_path

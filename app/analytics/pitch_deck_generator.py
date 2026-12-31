@@ -7,6 +7,8 @@ in-game economy, and publisher pitch into an interactive, printable executive sl
 from typing import Dict, Any, List, Optional
 from datetime import datetime
 
+from app.config import BASE_DIR
+
 class PitchDeckGenerator:
     """Generates standalone printable HTML pitch decks for executives and publishers."""
 
@@ -27,6 +29,8 @@ class PitchDeckGenerator:
     ) -> str:
         """Generates a complete standalone interactive slide deck in HTML/CSS."""
         generated_date = datetime.now().strftime("%B %d, %Y")
+        # Keep exported/saved HTML portable even without the dashboard server.
+        stylesheet = (BASE_DIR / "app/static/vendor/tailwind.min.css").read_text(encoding="utf-8")
 
         html_template = f"""<!DOCTYPE html>
 <html lang="vi">
@@ -34,7 +38,7 @@ class PitchDeckGenerator:
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{game_title} - Executive Studio Pitch Deck</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>{stylesheet}</style>
   <style>
     @media print {{
       .no-print {{ display: none !important; }}

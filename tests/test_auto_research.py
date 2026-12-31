@@ -7,9 +7,18 @@ from tests.conftest import make_record
 
 
 def test_after_crawl_uses_remaining_queue_only(insert, today, tmp_path, monkeypatch):
-    from tests.test_automation import _service
-    service, _ = _service(tmp_path, monkeypatch)
-    insert([make_record('one', 1, today, genre='Games')])
+    from types import SimpleNamespace
+
+    from app import config
+    from app.services.crawl_service import CrawlService
+
+    monkeypatch.setattr(config, 'DATA_DIR', tmp_path)
+
+    def crawl(countries=None, sources=None):
+        insert([make_record('one', 1, today, genre='Games')])
+        return {'total_items': 1}
+
+    service = CrawlService(SimpleNamespace(run_full_crawl=crawl), analyzer=None, notifier=None)
     calls = []
 
     def fetch(self, game):
@@ -18,9 +27,9 @@ def test_after_crawl_uses_remaining_queue_only(insert, today, tmp_path, monkeypa
 
     monkeypatch.setattr(auto.StoreClient, 'metadata', fetch)
     auto.configure(True)
-    assert service.run_crawl(reason='scheduled')['total_items'] == 7
+    assert service.run_crawl(reason='scheduled')['total_items'] == 1
     assert auto.status()['found'] == 1
-    assert service.run_crawl(reason='manual')['total_items'] == 7
+    assert service.run_crawl(reason='manual')['total_items'] == 1
     assert calls == ['one'] and auto.status()['used'] == 1
 
 

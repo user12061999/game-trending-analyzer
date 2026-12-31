@@ -10,6 +10,8 @@ import urllib.error
 import json
 import os
 
+from app.crawlers.steam_reviews import SteamReviewsError, fetch_steam_reviews
+
 class SteamAPIConnector:
     """Live connector for Steam Web API and Storefront endpoints."""
 
@@ -128,26 +130,21 @@ class SteamAPIConnector:
 
     def fetch_reviews_summary(self, app_id: int) -> Dict[str, Any]:
         """Fetches live review summary from Steam."""
-        url = f"https://store.steampowered.com/appreviews/{app_id}?json=1&language=all&purchase_type=all"
-        req = urllib.request.Request(url, headers={"User-Agent": "GameTrendingAnalyzer/2.0"})
         try:
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                query_summary = data.get("query_summary", {})
-                total_pos = query_summary.get("total_positive", 0)
-                total_neg = query_summary.get("total_negative", 0)
-                total_reviews = query_summary.get("total_reviews", total_pos + total_neg)
-                pct_pos = round((total_pos / total_reviews) * 100.0, 1) if total_reviews > 0 else None
-                return {
-                    "app_id": app_id,
-                    "review_score_desc": query_summary.get("review_score_desc", "No reviews"),
-                    "total_reviews": total_reviews,
-                    "total_positive": total_pos,
-                    "total_negative": total_neg,
-                    "positive_percent": pct_pos,
-                    "status": "LIVE_SUCCESS"
-                }
-        except Exception:
+            payload = fetch_steam_reviews(app_id, limit=1, filter=0)
+            summary = payload["query_summary"]
+            total = summary["total_reviews"]
+            return {
+                "app_id": app_id,
+                "review_score_desc": summary.get("review_score_desc") or ("No reviews" if total == 0 else "N/A"),
+                "total_reviews": total,
+                "total_positive": summary["total_positive"],
+                "total_negative": summary["total_negative"],
+                "positive_percent": round(summary["total_positive"] / total * 100, 1) if total else None,
+                "source_url": payload["source_url"],
+                "status": "LIVE_SUCCESS",
+            }
+        except SteamReviewsError as exc:
             return {
                 "app_id": app_id,
                 "review_score_desc": "N/A",
@@ -155,5 +152,7 @@ class SteamAPIConnector:
                 "total_positive": None,
                 "total_negative": None,
                 "positive_percent": None,
-                "status": "OFFLINE"
+                "status": "OFFLINE",
+                "error_code": exc.code,
+                "error": str(exc),
             }

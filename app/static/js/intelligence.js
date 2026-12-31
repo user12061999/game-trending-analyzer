@@ -6,6 +6,7 @@ let intelBriefMarkdown = '';
 let intelRefreshTimer = null;
 let intelCatalog = null;
 let intelSearchSequence = 0;
+let androidSourceRevision = 0;
 
 async function intelApi(path, options = {}) {
   const response = await fetch('/api/intelligence' + path, options);
@@ -59,6 +60,10 @@ async function initIntelligence() {
       document.getElementById('intelImportForm').addEventListener('submit', event => { event.preventDefault(); previewIntelImport(); });
       document.getElementById('intelImportForm').addEventListener('change', invalidateIntelPreview);
       document.getElementById('intelImportForm').addEventListener('input', invalidateIntelPreview);
+      for (const eventName of ['input', 'change']) document.getElementById('androidSourceForm').addEventListener(eventName, () => {
+        androidSourceRevision++;
+        document.getElementById('androidSourceCheck').textContent = 'Cấu hình đã đổi. Bấm “Kiểm tra kết nối” để kiểm tra các bảng hôm nay trước khi lưu.';
+      });
       document.getElementById('intelCommitImport').addEventListener('click', commitIntelImport);
       document.getElementById('intelGameSearch').addEventListener('input', debounce(searchIntelGames, 300));
       document.getElementById('intelGame').addEventListener('change', () => {
@@ -223,12 +228,14 @@ async function loadAndroidSource() {
   [...form.elements.countries.options].forEach(option => { option.selected = data.countries.includes(option.value); });
   form.elements.token.value = '';
   form.elements.clear_token.checked = false;
-  document.getElementById('androidSourceStatus').textContent = `${data.enabled ? 'Đang bật' : 'Đang tắt'} · ${data.has_token ? 'Đã lưu token' : 'Không dùng token'} · Sau khi bật, nguồn được cập nhật theo lịch crawl và cơ chế chạy bù.`;
+  androidSourceRevision++;
+  document.getElementById('androidSourceStatus').textContent = data.feed_url
+    ? `${data.enabled ? 'Đang bật' : 'Đang tắt'} · ${data.has_token ? 'Đã lưu token' : 'Không dùng token'} · Trạng thái cấu hình chưa xác nhận feed hôm nay hợp lệ. Sau khi bật, nguồn được cập nhật theo lịch crawl và cơ chế chạy bù.`
+    : 'Chưa cấu hình nguồn Android thực tế nên chưa thể xác nhận kết nối hoặc chất lượng BXH. Bổ sung URL nguồn có quyền sử dụng và token nếu cần.';
+  document.getElementById('androidSourceCheck').textContent = 'Chưa chạy kiểm tra kết nối cho cấu hình đang hiển thị.';
 }
 
-async function saveAndroidSource(event) {
-  event.preventDefault();
-  const form = event.target;
+function androidSourcePayload(form) {
   const payload = { source_name: form.elements.source_name.value.trim(), feed_url: form.elements.feed_url.value.trim(),
     source_url: form.elements.source_url.value.trim(), top_n: Number(form.elements.top_n.value),
     countries: [...form.elements.countries.selectedOptions].map(option => option.value),
@@ -236,10 +243,34 @@ async function saveAndroidSource(event) {
     enabled: form.elements.enabled.checked, verified: form.elements.verified.checked };
   if (form.elements.clear_token.checked) payload.token = '';
   else if (form.elements.token.value.trim()) payload.token = form.elements.token.value.trim();
+  return payload;
+}
+
+async function testAndroidSource() {
+  const form = document.getElementById('androidSourceForm');
+  if (!form.reportValidity()) return;
+  const revision = androidSourceRevision;
+  const button = document.getElementById('androidSourceTest');
+  const output = document.getElementById('androidSourceCheck');
+  button.disabled = true;
+  output.textContent = 'Đang kiểm tra các thị trường và loại bảng đã chọn cho hôm nay. Không lưu cấu hình hoặc dữ liệu.';
+  try {
+    const data = await intelApi('/android/source/test', intelJson('POST', androidSourcePayload(form)));
+    if (revision !== androidSourceRevision) { output.textContent = 'Cấu hình đã đổi trong khi kiểm tra. Kiểm tra lại để có kết quả khớp cấu hình hiện tại.'; return; }
+    output.textContent = `${data.valid ? 'Tất cả bảng được yêu cầu hợp lệ' : 'Có bảng chưa hợp lệ'} · ${data.checked_at}\n`
+      + data.checks.map(row => `${row.valid ? 'OK' : 'LỖI'} | ${row.snapshot_date} | ${row.country} | ${row.ranking_type} | Top ${row.top_n} | ${row.valid ? row.rows_count + ' dòng' : row.error}`).join('\n')
+      + '\n\n' + data.provenance_note;
+  } catch (error) { if (revision === androidSourceRevision) output.textContent = error.message; }
+  finally { button.disabled = false; }
+}
+
+async function saveAndroidSource(event) {
+  event.preventDefault();
+  const payload = androidSourcePayload(event.target);
   try {
     await intelApi('/android/source', intelJson('PUT', payload));
     await loadAndroidSource();
-    intelMessage('Đã lưu nguồn Android. Chọn crawl bảng còn thiếu để kiểm tra kết nối.');
+    intelMessage('Đã lưu cấu hình nguồn Android. Kiểm tra kết nối chỉ đọc feed; chọn crawl các bảng còn thiếu khi muốn lưu dữ liệu.');
   } catch (error) { document.getElementById('androidSourceStatus').textContent = error.message; }
 }
 
@@ -263,12 +294,14 @@ async function loadIntelReviews() {
   const eventDate = document.getElementById('intelReviewEvent').value; if (eventDate) params.set('event_date', eventDate);
   try {
     const data = await intelApi(`/reviews/${encodeURIComponent(gid)}?${params}`);
+    const latestFetch = data.recent_fetches[0];
     const summary = period => `${period.start} → ${period.end}: ${period.reviews} review / ${period.sample_days} ngày có mẫu · ${period.negative_reviews} tiêu cực (${period.negative_pct ?? 'N/A'}%)`;
     document.getElementById('intelReviewResults').innerHTML = `<p class="text-amber-300">${escHtml(data.note)}</p><p>${escHtml(summary(data.before))}</p><p>${escHtml(summary(data.after))}</p>
       <p class="font-bold">${data.has_comparison ? 'Tỷ lệ tiêu cực thay đổi ' + data.negative_delta_pp + ' điểm %' : 'Chưa đủ mẫu để kết luận thay đổi'}</p>
       ${data.categories.map(c => `<div class="p-3 bg-slate-950 rounded-lg space-y-1"><b>${escHtml(c.label)}</b><p>Trước: ${c.before.mentions}/${data.before.negative_reviews} review tiêu cực · Sau: ${c.after.mentions}/${data.after.negative_reviews}${c.delta_pp == null ? ' · Chưa đủ mẫu nhóm' : ' · ' + c.delta_pp + ' điểm %'}</p>
         ${[...c.before.quotes, ...c.after.quotes].map(q => `<blockquote class="text-slate-400">${escHtml(q.published_at.slice(0, 10))} — ${escHtml(q.text)} · ${intelSafeLink(q.source_url)}</blockquote>`).join('')}</div>`).join('')}
-      <p class="text-slate-400">${data.recent_fetches.length ? 'Lần tải gần nhất: ' + escHtml(data.recent_fetches[0].fetched_at + ' · ' + data.recent_fetches[0].status) : 'Chưa tải review cho thị trường này; thêm mục tiêu và cập nhật Watchlist.'}</p>`;
+      <p class="text-slate-400">${latestFetch ? 'Lần tải gần nhất: ' + escHtml(latestFetch.fetched_at + ' · ' + latestFetch.status) : 'Chưa tải review cho thị trường này; thêm mục tiêu và cập nhật Watchlist.'}</p>
+      ${latestFetch?.error ? `<p class="text-amber-300">Không tải được mẫu review mới: ${escHtml(latestFetch.error)}. Các mẫu đã lưu vẫn được giữ lại.</p>` : ''}`;
   } catch (error) { intelMessage(error.message); }
 }
 

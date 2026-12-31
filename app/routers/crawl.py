@@ -66,5 +66,15 @@ async def get_crawl_status():
         "last_run": crawl_service.last_run,
         "last_alerts": crawl_service.last_alerts,
         "next_scheduled_run": crawl_service.next_scheduled_run(),
+        "next_source_retry": crawl_service.next_retry_run(),
         "recent_logs": logs
     }
+
+
+@router.get('/api/crawl/coverage')
+def get_crawl_coverage(days: int = Query(30, ge=1, le=90), end_date: Optional[date] = None):
+    from app.services.crawl_coverage import coverage_history
+    try:
+        return coverage_history(days=days, end_date=end_date)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc

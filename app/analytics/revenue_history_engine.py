@@ -83,7 +83,7 @@ class RevenueHistoryEngine:
                 d_rev = day_est.get("daily_revenue", 0)
                 d_dl = day_est.get("estimated_units_sold_daily", 0)
             else:
-                rtype = latest_record["ranking_type"].removeprefix("external_")
+                rtype = latest_record["ranking_type"]
                 d_rev = RevenueEstimator.estimate_mobile_revenue(day_rank, country=country, ranking_type=rtype, platform=platform).get("daily_revenue", 0)
                 d_dl = RevenueEstimator.estimate_mobile_downloads(day_rank, country=country, ranking_type=rtype).get("daily_downloads", 0)
 

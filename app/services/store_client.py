@@ -6,6 +6,7 @@ from urllib.parse import quote
 import httpx
 
 from app.crawlers.http_utils import get_with_retry, call_with_retry
+from app.crawlers.steam_reviews import fetch_steam_reviews
 
 LANGUAGES = {"vn": "vi", "jp": "ja", "kr": "ko", "de": "de", "br": "pt", "th": "th", "tw": "zh-TW"}
 
@@ -171,7 +172,7 @@ class StoreClient:
                      "rating": r.get("score"), "content": r.get("content") or "", "version": r.get("reviewCreatedVersion"),
                      "source_url": f"https://play.google.com/store/apps/details?id={quote(package)}&reviewId={quote(r.get('reviewId') or '')}&gl={country}"} for r in rows]
         if platform == "pc_steam":
-            rows = self._json(f"https://store.steampowered.com/appreviews/{gid}", params={"json": 1, "language": "all", "filter": "recent", "num_per_page": limit}).get("reviews", [])
+            rows = fetch_steam_reviews(gid, limit=limit)["reviews"]
             return [{"review_id": r.get("recommendationid"), "published_at": iso_timestamp(r.get("timestamp_created")),
                      "rating": 5 if r.get("voted_up") else 1, "content": r.get("review") or "", "version": None,
                      "source_url": f"https://steamcommunity.com/profiles/{r.get('author', {}).get('steamid', '')}/recommended/{gid}/"} for r in rows]

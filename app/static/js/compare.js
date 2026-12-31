@@ -21,7 +21,7 @@ async function searchGameAutocomplete(target) {
     dropdown.innerHTML = games.map(g => `
       <div onclick="selectCompareGame('${target}', '${g.game_id}', '${escape(g.title)}')" class="p-2 hover:bg-slate-800 cursor-pointer flex items-center justify-between border-b border-slate-800 last:border-none">
         <div class="flex items-center gap-2 truncate">
-          <img src="${g.icon_url}" class="w-6 h-6 rounded object-cover bg-slate-700" onerror="this.src='https://placehold.co/24x24/1e293b/white?text=G'">
+          <img src="${g.icon_url}" class="w-6 h-6 rounded object-cover bg-slate-700" onerror="this.onerror=null;this.src='/static/radar.svg'">
           <span class="text-white font-medium truncate">${g.title}</span>
         </div>
         <span class="text-[10px] text-slate-400">#${g.rank}</span>
@@ -74,7 +74,7 @@ async function executeComparison() {
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div class="glass-card p-5 rounded-2xl border-l-4 border-indigo-500 space-y-4">
           <div class="flex items-center gap-3">
-            <img src="${ga.icon_url}" class="w-14 h-14 rounded-xl object-cover bg-slate-800 shadow" onerror="this.src='https://placehold.co/60x60/1e293b/white?text=A'">
+            <img src="${ga.icon_url}" class="w-14 h-14 rounded-xl object-cover bg-slate-800 shadow" onerror="this.onerror=null;this.src='/static/radar.svg'">
             <div>
               <h3 class="font-bold text-white text-base">${ga.title}</h3>
               <p class="text-xs text-slate-400">${escHtml(ga.developer)} • ${escHtml(ga.genre)}</p>
@@ -100,7 +100,7 @@ async function executeComparison() {
 
         <div class="glass-card p-5 rounded-2xl border-l-4 border-amber-400 space-y-4">
           <div class="flex items-center gap-3">
-            <img src="${gb.icon_url}" class="w-14 h-14 rounded-xl object-cover bg-slate-800 shadow" onerror="this.src='https://placehold.co/60x60/1e293b/white?text=B'">
+            <img src="${gb.icon_url}" class="w-14 h-14 rounded-xl object-cover bg-slate-800 shadow" onerror="this.onerror=null;this.src='/static/radar.svg'">
             <div>
               <h3 class="font-bold text-white text-base">${gb.title}</h3>
               <p class="text-xs text-slate-400">${escHtml(gb.developer)} • ${escHtml(gb.genre)}</p>

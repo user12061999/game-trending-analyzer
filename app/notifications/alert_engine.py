@@ -7,7 +7,7 @@ so every alert is deduplicated through the alert_log table:
 - weekly genre digest : once per ISO week, on the first crawl on/after the configured weekday
 - breakout (1-day)    : per game/chart, with a cooldown of N days
 - sustained breakout  : per game/chart, at most once per window
-- crawl health        : once per day per distinct set of failing/stale sources
+- crawl health        : once per day per distinct set of configured source problems
 """
 
 import hashlib
@@ -254,8 +254,9 @@ class AlertEngine:
         if not config.get("enable_health_alerts", True):
             return {"skipped": "disabled"}
         health = MarketSignals.get_data_health()
-        issues = {"failing": "LỖI", "stale": "CŨ", "partial": "THIẾU"}
-        bad = [s for s in health["sources"] if s["status"] in issues]
+        issues = {"failing": "LỖI", "stale": "CŨ", "partial": "THIẾU",
+                  "missing": "THIẾU BẰNG CHỨNG", "unverified": "CHƯA KIỂM CHỨNG"}
+        bad = [s for s in health["sources"] if s.get("configured") is not False and s["status"] in issues]
         if not bad:
             return {"sent": False, "reason": "all sources ok"}
 
@@ -270,13 +271,14 @@ class AlertEngine:
         lines_d, lines_t = [], []
         for s in bad[:10]:
             label = issues[s["status"]]
-            when = f"{s['hours_since_success']}h trước" if s["hours_since_success"] is not None else "chưa từng thành công"
+            when = (f"{s['hours_since_success']}h trước" if s["hours_since_success"] is not None
+                    else "chưa có lần đạt yêu cầu được xác nhận")
             err = f" — {s['last_error']}" if s.get("last_error") else ""
             lines_d.append(f"• **{label}** `{s['platform']} / {s['country']} / {s['ranking_type']}` (lần OK cuối: {when}){err}")
             lines_t.append(f"• <b>{label}</b> <code>{_e(s['platform'])} / {_e(s['country'])} / {_e(s['ranking_type'])}</code> "
                            f"(lần OK cuối: {_e(when)}){_e(err)}")
         more = f"\n… và {len(bad) - 10} nguồn khác" if len(bad) > 10 else ""
-        title = f"⚠️ Có {len(bad)} nguồn bị lỗi, thiếu hạng hoặc đã cũ"
+        title = f"⚠️ Có {len(bad)} nguồn cần kiểm tra dữ liệu"
         res = self.notifier.broadcast(
             title=title,
             discord_description="\n".join(lines_d) + more + f"\n\nXem tab **Tín Hiệu Thị Trường → Sức Khỏe Dữ Liệu**.",

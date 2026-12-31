@@ -43,11 +43,12 @@ def public_snapshot(record):
 
 
 def can_estimate(record):
-    ranking_type = record.get("ranking_type", "").removeprefix("external_")
+    chart_scope = record.get("ranking_type", "")
+    ranking_type = chart_scope.removeprefix("external_")
     if record.get("rank_source") == "external_chart":
         from app.analytics.calibration import get_calibration_status
         return (ranking_type in ("top_free", "top_grossing") and
-                get_calibration_status(record.get("platform"), record.get("country"), ranking_type) == "calibrated")
+                get_calibration_status(record.get("platform"), record.get("country"), chart_scope) == "calibrated")
     return record.get("rank_source") == "official_chart" and ranking_type in (
         "top_grossing", "top_free", "most_played",
     )

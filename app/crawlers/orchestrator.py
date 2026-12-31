@@ -3,18 +3,14 @@
 import logging
 from typing import List, Dict, Any, Optional
 from datetime import datetime, date, timedelta
-from app.database.db import get_db_connection, save_snapshot_batch, log_crawl
+from app.database.db import get_db_connection, save_snapshot_batch
 from app.crawlers.steam_crawler import SteamCrawler
 from app.crawlers.app_store_crawler import AppStoreCrawler
 from app.crawlers.google_play_crawler import GooglePlayCrawler
 from app.crawlers.mobile_radar_crawler import MobileRadarCrawler
-from app.config import SUPPORTED_COUNTRIES
-from app.data_quality import SEARCH_TYPES, infer_rank_source
+from app.data_quality import infer_rank_source
 
 logger = logging.getLogger(__name__)
-
-# iTunes RSS has no worldwide chart: requesting it always returns 0 entries.
-APP_STORE_UNSUPPORTED_COUNTRIES = {"global"}
 
 class CrawlerOrchestrator:
     def __init__(self):
@@ -97,82 +93,107 @@ class CrawlerOrchestrator:
                 conn.close()
         return records
 
+    @staticmethod
+    def _validated_batch(records, platform, country, ranking_type, day, top_n):
+        """Reject cross-chart observations before they can replace an existing chart."""
+        from app.services.crawl_coverage import SAMPLE_TYPES
+        expected_source = "external_chart" if ranking_type.startswith("external_") else infer_rank_source(platform, ranking_type)
+        normalized, urls = [], set()
+        for record in records:
+            if not isinstance(record, dict):
+                raise ValueError("Nguồn trả về bản ghi không hợp lệ.")
+            if any(record.get(key) != expected for key, expected in (
+                    ("platform", platform), ("country", country), ("ranking_type", ranking_type),
+                    ("snapshot_date", day))):
+                raise ValueError("Dữ liệu không khớp cửa hàng/quốc gia/loại bảng/ngày được yêu cầu.")
+            source = record.get("rank_source") or expected_source
+            if (record.get("period_type", "daily") != "daily" or source != expected_source
+                    or record.get("source_country", country) != country):
+                raise ValueError("Phạm vi thời gian hoặc xuất xứ dữ liệu không khớp nguồn được yêu cầu.")
+            rank = record.get("rank")
+            if isinstance(rank, bool) or not isinstance(rank, int) or not 1 <= rank <= top_n:
+                raise ValueError("Nguồn trả về thứ hạng ngoài phạm vi Top N được yêu cầu.")
+            if not isinstance(record.get("game_id"), str) or not record["game_id"].strip():
+                raise ValueError("Nguồn trả về game thiếu ID.")
+            if record.get("source_url"):
+                urls.add(record["source_url"])
+            normalized.append({**record, "rank_source": source})
+        if ranking_type not in SAMPLE_TYPES and (len(urls) > 1 or (
+                urls and any(record.get("source_url") not in urls for record in normalized))):
+            raise ValueError("Một bảng/ngày chứa nhiều URL nguồn không đồng nhất.")
+        return normalized
+
     def _save_batch(self, records: List[Dict[str, Any]], platform: str, country: str, ranking_type: str,
-                    top_n=None, source_name="crawler", error_message=None, config_hash=None) -> int:
-        """Computes deltas, saves and logs one chart. Empty results are logged as failures
-        (crawlers swallow their own errors) so they surface in the data-health view."""
+                    top_n=None, source_name="crawler", error_message=None, config_hash=None, snapshot_date=None) -> int:
+        """Persist one attempt atomically; a failed attempt preserves earlier observations."""
         from app.services.chart_sources import record_chart_run
         top_n = top_n or (30 if platform == 'mobile_googleplay' else 50)
+        day = snapshot_date or date.today().isoformat()
+        if records:
+            try:
+                records = self._validated_batch(records, platform, country, ranking_type, day, top_n)
+            except ValueError as exc:
+                records, error_message = [], str(exc)
+        status = "success" if records else "failed"
         if not records:
             error_message = error_message or "Crawler returned 0 records"
-            log_crawl(platform, country, ranking_type, 0, "failed", error_message)
-            record_chart_run([], platform, country, ranking_type, top_n, status="failed",
-                             source_name=source_name, error_message=error_message, config_hash=config_hash)
-            return 0
         conn = get_db_connection()
         try:
             conn.execute("BEGIN IMMEDIATE")
-            processed = self.calculate_deltas(records, connection=conn)
-            # Only the latest non-empty observation represents this chart/day. Partial charts
-            # must not inherit unobserved games from an earlier run and imply false completeness.
-            conn.execute("DELETE FROM snapshots WHERE platform=? AND country=? AND ranking_type=? AND snapshot_date=?",
-                         (platform, country, ranking_type, processed[0]["snapshot_date"]))
-            save_snapshot_batch(processed, connection=conn)
+            complete = (sorted(row["rank"] for row in records) == list(range(1, top_n + 1))
+                        and len({row["game_id"] for row in records}) == len(records))
+            # Duplicate IDs collapse in SQLite. Count the observations actually retained,
+            # but keep an originally duplicated chart partial even if deduping fills Top N.
+            retained = list({row["game_id"]: row for row in records}.values())
+            processed = self.calculate_deltas(retained, connection=conn)
+            if processed:
+                # Partial charts must not inherit unobserved games from an earlier attempt.
+                conn.execute("DELETE FROM snapshots WHERE platform=? AND country=? AND ranking_type=? AND snapshot_date=?",
+                             (platform, country, ranking_type, day))
+                save_snapshot_batch(processed, connection=conn)
             record_chart_run(processed, platform, country, ranking_type, top_n, connection=conn,
-                             source_name=source_name, config_hash=config_hash)
+                             source_name=source_name, config_hash=config_hash, snapshot_date=day,
+                             status=status, error_message=error_message, complete=complete)
+            conn.execute("""INSERT INTO crawl_history
+                (crawled_at,platform,country,ranking_type,items_count,status,error_message)
+                VALUES (?,?,?,?,?,?,?)""",
+                (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), platform, country, ranking_type,
+                 len(processed), status, error_message))
             conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
         finally:
             conn.close()
-        log_crawl(platform, country, ranking_type, len(processed), "success")
         return len(processed)
 
     def crawl_steam(self) -> int:
         """Crawls Steam PC most played and top sellers."""
-        total = 0
-        try:
-            total += self._save_batch(self.steam_crawler.fetch_most_played(limit=50), "pc_steam", "global", "most_played")
-            total += self._save_batch(self.steam_crawler.fetch_top_sellers(limit=50), "pc_steam", "global", "activity")
-        except Exception as e:
-            logger.error(f"Error in Steam crawl: {e}")
-            log_crawl("pc_steam", "global", "all", 0, "failed", str(e))
-        return total
+        from app.services.crawl_coverage import expected_sources
+        return sum(self.crawl_source(source) for source in expected_sources([]) if source["platform"] == "pc_steam")
 
     def crawl_mobile(self, countries: Optional[List[str]] = None) -> int:
         """Crawls App Store and Google Play for specified or top countries."""
+        from app.services.crawl_coverage import expected_sources
         if not countries:
             countries = ["us", "vn", "kr", "jp", "gb", "global"]
-
-        total = 0
-        for country in countries:
-            # 1. App Store (Apple publishes per-country charts only; there is no "global" feed)
-            app_store_types = [] if country.lower() in APP_STORE_UNSUPPORTED_COUNTRIES else ["top_grossing", "top_free"]
-            for r_type in app_store_types:
-                try:
-                    records = self.app_store_crawler.fetch_rankings(country=country, ranking_type=r_type, limit=50)
-                    total += self._save_batch(records, "mobile_appstore", country, r_type)
-                except Exception as e:
-                    logger.error(f"Error crawling App Store for {country} {r_type}: {e}")
-                    log_crawl("mobile_appstore", country, r_type, 0, "failed", str(e))
-
-            # 2. Google Play
-            if country.lower() == "global":
-                continue
-            for r_type in ["top_free", "top_grossing"]:
-                try:
-                    records = self.google_play_crawler.fetch_rankings(country=country, ranking_type=r_type, limit=30)
-                    total += self._save_batch(records, "mobile_googleplay", country, SEARCH_TYPES[r_type])
-                except Exception as e:
-                    logger.error(f"Error crawling Google Play for {country} {r_type}: {e}")
-                    log_crawl("mobile_googleplay", country, SEARCH_TYPES[r_type], 0, "failed", str(e))
-
-        return total
+        return sum(self.crawl_source(source) for source in expected_sources(countries)
+                   if source["platform"] != "pc_steam")
 
     def crawl_source(self, source):
         platform, country, kind = (source[k] for k in ("platform", "country", "ranking_type"))
+        expected_day = date.today().isoformat()
         try:
             if source["source_name"] == "android_feed":
-                from app.services.android_source import fetch_chart
+                from app.services.android_source import fetch_chart, source_settings, source_fingerprint
+
+                def ensure_current_config():
+                    if source.get("config_hash") and source_fingerprint(source_settings()) != source["config_hash"]:
+                        raise ValueError("Cấu hình nguồn Android đã đổi; tải lại danh sách nguồn trước khi thử lại.")
+
+                ensure_current_config()
                 records = fetch_chart(country, kind)
+                ensure_current_config()
             elif platform == "pc_steam":
                 fetch = self.steam_crawler.fetch_most_played if kind == "most_played" else self.steam_crawler.fetch_top_sellers
                 records = fetch(limit=source["top_n"])
@@ -181,12 +202,12 @@ class CrawlerOrchestrator:
             else:
                 records = self.google_play_crawler.fetch_rankings(country=country, ranking_type=kind, limit=source["top_n"])
             return self._save_batch(records, platform, country, kind, source["top_n"], source["source_name"],
-                                    config_hash=source.get("config_hash"))
+                                    config_hash=source.get("config_hash"), snapshot_date=expected_day)
         except Exception as exc:
             # External feed URLs and bearer tokens must never appear in logs or API errors.
             message = str(exc)[:500] if source["source_name"] == "android_feed" and isinstance(exc, ValueError) else "Không thu thập được nguồn dữ liệu."
             return self._save_batch([], platform, country, kind, source["top_n"], source["source_name"], message,
-                                    config_hash=source.get("config_hash"))
+                                    config_hash=source.get("config_hash"), snapshot_date=expected_day)
 
     def run_full_crawl(self, countries: Optional[List[str]] = None, sources=None) -> Dict[str, Any]:
         """Collect explicitly selected sources, preserving every other chart."""

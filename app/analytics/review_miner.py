@@ -13,6 +13,7 @@ import urllib.parse
 from typing import Dict, Any, List, Optional
 
 from app.analytics.ai_analyst import AIAnalyst
+from app.crawlers.steam_reviews import SteamReviewsError, fetch_steam_reviews
 
 logger = logging.getLogger(__name__)
 
@@ -69,35 +70,24 @@ class ReviewMiner:
         return reviews
 
     def fetch_steam_reviews(self, app_id: str, limit: int = 50) -> List[Dict[str, Any]]:
-        """Fetches recent player reviews from Steam Web API."""
-        clean_id = re.sub(r"[^\d]", "", str(app_id))
-        if not clean_id:
-            return []
-
-        url = f"https://store.steampowered.com/appreviews/{clean_id}?json=1&language=all&num_per_page={limit}&purchase_type=all"
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        """Fetch recent Steam recommendation votes; errors remain distinguishable."""
+        payload = fetch_steam_reviews(app_id, limit=limit)
         reviews = []
-        try:
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                for r in data.get("reviews", []):
-                    voted_up = r.get("voted_up", True)
-                    rating = 5 if voted_up else 1
-                    content = r.get("review", "")
-                    author = r.get("author", {}).get("steamid", "Player")
-                    
-                    reviews.append({
-                        "rating": rating,
-                        "title": "Positive Review" if voted_up else "Negative Review",
-                        "content": content,
-                        "author": author,
-                        "version": "Steam Live",
-                        "source": "Steam",
-                        "sentiment": "positive" if voted_up else "negative"
-                    })
-        except Exception as e:
-            logger.debug(f"Failed to fetch Steam reviews for {clean_id}: {e}")
-
+        for row in payload["reviews"]:
+            voted_up = row["voted_up"]
+            author = row.get("author") or {}
+            author_id = author.get("steamid", "") if isinstance(author, dict) else ""
+            reviews.append({
+                "rating": 5 if voted_up else 1,
+                "title": "Khuyên chơi" if voted_up else "Không khuyên chơi",
+                "content": row["review"],
+                "author": author_id or "Steam user",
+                "version": "",
+                "source": "Steam",
+                "source_url": (f"https://steamcommunity.com/profiles/{author_id}/recommended/{app_id}/"
+                               if str(author_id).isdigit() else f"https://store.steampowered.com/app/{app_id}/#app_reviews_hash"),
+                "sentiment": "positive" if voted_up else "negative",
+            })
         return reviews
 
     def fetch_google_play_reviews(self, package_id: str, country: str = "us", limit: int = 100) -> List[Dict[str, Any]]:
@@ -138,9 +128,13 @@ class ReviewMiner:
                     return {"reviews": reviews, "source": f"Google Play ({country})"}
         elif (platform or "").lower() in ("steam", "pc", "pc_steam") or gid.isdigit() and not gid.startswith("ios_"):
             attempts.append("Steam")
-            reviews = self.fetch_steam_reviews(gid)
-            if reviews:
-                return {"reviews": reviews, "source": "Steam"}
+            try:
+                reviews = self.fetch_steam_reviews(gid)
+            except SteamReviewsError as exc:
+                return {"reviews": [], "source": "Steam", "status": "unavailable",
+                        "error_code": exc.code, "message": str(exc), "is_steam_vote_mapping": True}
+            return {"reviews": reviews, "source": "Steam", "is_steam_vote_mapping": True,
+                    "message": "Steam đã trả mẫu đánh giá rỗng theo bộ lọc hiện tại."}
         else:
             for country in ("us", "vn"):
                 attempts.append(f"App Store ({country})")
@@ -158,18 +152,23 @@ class ReviewMiner:
         """
         source = "custom"
         attempted: List[str] = []
+        fetched = {}
         reviews = custom_reviews or []
         if not reviews:
             fetched = self._fetch_for(game_id, platform)
             reviews, source, attempted = fetched["reviews"], fetched["source"], fetched.get("attempted", [])
 
         base = {"game_id": game_id, "game_title": game_title, "review_source": source}
+        if fetched.get("is_steam_vote_mapping"):
+            base.update(is_steam_vote_mapping=True,
+                        note="Steam dùng phiếu khuyên/không khuyên chơi, không phải thang sao. Mẫu mới nhất gồm mọi ngôn ngữ, không đại diện toàn bộ người chơi hoặc một quốc gia.")
         if not reviews:
             return {
                 **base,
-                "status": "no_reviews",
-                "message": "Không lấy được đánh giá nào từ store (" + (", ".join(attempted) or "không xác định được store") +
-                           "). Store có thể chặn tạm thời hoặc game chưa có đánh giá.",
+                "status": fetched.get("status", "no_reviews"),
+                "error_code": fetched.get("error_code"),
+                "message": fetched.get("message") or ("Không lấy được đánh giá nào từ store (" + (", ".join(attempted) or "không xác định được store") +
+                           "). Store có thể chặn tạm thời hoặc game chưa có đánh giá."),
                 "total_reviews_analyzed": 0,
                 "average_rating": None,
                 "sentiment": {"positive_percentage": 0, "neutral_percentage": 0, "negative_percentage": 0,
@@ -193,7 +192,8 @@ class ReviewMiner:
             **base,
             "status": "ok",
             "total_reviews_analyzed": total,
-            "average_rating": round(sum(r.get("rating", 3) for r in reviews) / total, 2),
+            "average_rating": (None if base.get("is_steam_vote_mapping")
+                               else round(sum(r.get("rating", 3) for r in reviews) / total, 2)),
             "sentiment": {
                 "positive_percentage": pct(len(pos)),
                 "neutral_percentage": pct(len(neu)),

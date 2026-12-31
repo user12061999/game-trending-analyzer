@@ -179,14 +179,15 @@ const prototypeIdeas = (function createPrototypeIdeas() {
     detail.innerHTML = `<div class="flex items-center flex-wrap justify-between gap-2">
         <h4 class="text-white font-bold text-base">${escHtml(idea.mechanic)}${plan ? ` · Vòng ${plans.length}` : ''}</h4>
         <span class="rounded-full px-3 py-1 text-teal-200 bg-teal-900/50">${stages[idea.stage]}</span></div>
-      <p>${escHtml(scope(idea))} · ${s.team ? 'Ưu tiên theo đội' : 'Radar'} ${s.priority_score ?? s.score}/100 · Ngân sách ban đầu ${s.capacity} ngày công</p>
+      <p>${escHtml(scope(idea))} · ${s.team ? 'Ưu tiên theo đội' : 'Radar'} ${s.priority_score ?? s.score}/100 · Tin cậy ${s.score_breakdown.evidence}/25 · Ngân sách ban đầu ${s.capacity} ngày công</p>
       <details class="space-y-2 rounded-lg p-3 bg-slate-900/70" ${plan ? '' : 'open'}>
         <summary class="cursor-pointer text-indigo-200">Dữ liệu Radar khi lưu · ${escHtml(s.decision)}</summary>
         ${prototypePerformance.teamSummary(s)}
         <p>${escHtml(s.next_step)}</p>
-        <p>${s.count}/${s.total} game thuộc nhóm · ${s.curated} đã duyệt · Tin cậy ${s.score_breakdown.evidence}/25</p>
         <p>${escHtml(s.experiment)}</p><p>Unity · ${escHtml(s.loop)}. ${escHtml(s.scope)}</p>
-        <div data-sources class="space-y-1"></div>
+        ${s.five_day_plan ? radarPlanHtml(s) : ''}
+        ${s.rank_dates ? radarEvidenceHtml(s) : `<p>${s.count}/${s.total} game thuộc nhóm · ${s.curated} đã duyệt</p>
+          <div data-sources class="space-y-1"></div>`}
         <button data-demo class="rounded-lg bg-slate-800 px-3 py-2 text-indigo-200">Chơi mẫu tham khảo</button>
         <p class="text-slate-400">Mẫu của game dẫn đầu dùng để tham khảo. Sổ chỉ ghi kết quả prototype bạn nhập.</p>
       </details>
@@ -204,12 +205,20 @@ const prototypeIdeas = (function createPrototypeIdeas() {
         </form></details>`}
       <details class="space-y-2"><summary class="cursor-pointer text-slate-400">Lịch sử · ${idea.history.length} cập nhật</summary>
         <ol>${historyRows(idea.history)}</ol></details>`;
-    for (const game of s.references) {
-      const row = document.createElement('p');
-      const link = designSource({...game, target_date:idea.target_date});
-      if (game.entry) link.textContent = link.textContent.replace('thiếu hạng hôm trước', 'vào Top 50');
-      row.append(link, ` · ${game.basis}`);
-      detail.querySelector('[data-sources]').append(row);
+    for (const button of detail.querySelectorAll('[data-radar-ref]')) {
+      const game = s.references[button.dataset.radarRef];
+      button.onclick = () => openGameModal(game.game_id, {...game, target_date:idea.target_date});
+    }
+    // Older ideas only stored the current rank. Keep those links without inventing a history.
+    if (!s.rank_dates) {
+      const sources = detail.querySelector('[data-sources]');
+      for (const game of s.references) {
+        const row = document.createElement('p');
+        const link = designSource({...game, target_date:idea.target_date});
+        if (game.entry) link.textContent = link.textContent.replace('thiếu hạng hôm trước', 'vào Top 50');
+        row.append(link, ` · ${game.basis}`);
+        sources.append(row);
+      }
     }
     const lead = s.references[0];
     detail.querySelector('[data-demo]').onclick = () => openGameModal(lead.game_id, {...lead, target_date:idea.target_date}, true);

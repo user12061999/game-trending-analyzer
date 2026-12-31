@@ -87,6 +87,8 @@ class SteamCrawler:
                     for item in ranks:
                         rank = item.get("rank")
                         appid = str(item.get("appid"))
+                        if not appid.isdecimal() or int(appid) <= 0:
+                            continue
                         ccu = item.get("concurrent_in_game", 0)
                         peak = item.get("peak_in_game", 0)
 
@@ -147,6 +149,8 @@ class SteamCrawler:
                     items = list(data.values())[:limit]
                     for rank, item in enumerate(items, start=1):
                         appid = str(item.get("appid"))
+                        if not appid.isdecimal() or int(appid) <= 0:
+                            continue
                         title = item.get("name", f"Game {appid}")
                         developer = item.get("developer", "PC Studio")
                         genre = item.get("genre", "Action / Strategy")

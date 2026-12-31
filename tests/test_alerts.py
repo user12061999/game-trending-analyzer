@@ -112,6 +112,56 @@ def test_health_alert_once_per_day_per_problem(notif):
     assert eng.check_health(cfg)["sent"] is True
 
 
+def _health_source(status, configured=True, country="us"):
+    return {"platform": "mobile_appstore", "country": country, "ranking_type": "top_free",
+            "status": status, "configured": configured, "hours_since_success": None,
+            "last_error": None}
+
+
+def test_retired_health_problem_does_not_alert_when_configured_sources_are_ok(notif, monkeypatch):
+    from app.notifications.alert_engine import MarketSignals
+
+    monkeypatch.setattr(MarketSignals, "get_data_health", lambda: {
+        "overall_status": "healthy",
+        "sources": [_health_source("ok"), _health_source("failing", configured=False, country="retired")]})
+    eng = AlertEngine(notif)
+    assert eng.check_health(notif.get_config()) == {"sent": False, "reason": "all sources ok"}
+    assert not notif.sent and not eng.recent_alerts()
+
+
+@pytest.mark.parametrize("status,label", [("missing", "THIẾU BẰNG CHỨNG"),
+                                         ("unverified", "CHƯA KIỂM CHỨNG")])
+def test_unknown_configured_coverage_alerts_without_claiming_past_failure(notif, monkeypatch, status, label):
+    from app.notifications.alert_engine import MarketSignals
+
+    monkeypatch.setattr(MarketSignals, "get_data_health", lambda: {
+        "overall_status": "down",
+        "sources": [_health_source(status), _health_source("failing", configured=False, country="retired")]})
+    eng = AlertEngine(notif)
+    cfg = notif.get_config()
+    assert eng.check_health(cfg) == {"sent": True, "sources": 1}
+    assert len(notif.sent) == 1 and label in notif.sent[0]
+    assert "chưa có lần đạt yêu cầu được xác nhận" in notif.sent[0]
+    assert "chưa từng thành công" not in notif.sent[0] and "retired" not in notif.sent[0]
+    assert eng.check_health(cfg) == {"sent": False, "reason": "already alerted today"}
+    assert len(notif.sent) == len(eng.recent_alerts()) == 1
+
+
+def test_unknown_coverage_can_retry_after_delivery_failure(notif, monkeypatch):
+    from app.notifications.alert_engine import MarketSignals
+
+    monkeypatch.setattr(MarketSignals, "get_data_health", lambda: {
+        "overall_status": "down", "sources": [_health_source("missing")]})
+    outcomes = iter([False, True])
+    monkeypatch.setattr(notif, "send_telegram_message", lambda **kwargs: next(outcomes))
+    eng = AlertEngine(notif)
+    cfg = notif.get_config()
+    assert eng.check_health(cfg) == {"sent": False, "sources": 1}
+    assert not eng.recent_alerts()
+    assert eng.check_health(cfg) == {"sent": True, "sources": 1}
+    assert len(eng.recent_alerts()) == 1
+
+
 def test_weekly_digest_rules(notif, insert):
     recs = []
     for d in (8, 9):

@@ -3,8 +3,12 @@ from collections import defaultdict
 from datetime import timedelta
 
 from app.analytics.gameplay_classifier import mechanic_labels
+from app.analytics.radar_sources import radar_observations
 from app.database.db import get_db_connection
-from app.database.rank_changes import chart_usable_sql
+
+
+# Store crawlers fill missing names with placeholders. They are not studios.
+_UNKNOWN_DEVELOPERS = {'', 'n/a', 'unknown', 'unknown developer', 'steam creator', 'pc studio', 'không rõ'}
 
 
 # Loop, progression, return incentive, original experiment, evaluation metric.
@@ -72,35 +76,32 @@ def saved_mechanics(conn):
 
 
 def design_radar(end, country='', ranking_type='all', curated_only=False):
-    yesterday = (end - timedelta(days=1)).isoformat()
-    last_week = (end - timedelta(days=7)).isoformat()
+    days = [(end - timedelta(days=age)).isoformat() for age in (7, 1, 0)]
     conn = get_db_connection()
     try:
+        conn.execute('BEGIN')
         tags = saved_mechanics(conn)
-        rows = conn.execute(f'''SELECT snapshot_date,platform,country,ranking_type,game_id,title,genre,developer,rank
-            FROM snapshots AS s WHERE snapshot_date IN (?,?,?) AND period_type='daily' AND rank BETWEEN 1 AND 50
-            AND {chart_usable_sql('s')}
-            AND rank_source IN ('official_chart','external_chart') AND (?='' OR country=?)
-            AND (?='all' OR ranking_type=?) ORDER BY rank,platform,game_id,country,ranking_type''',
-            (last_week, yesterday, end.isoformat(), country, country, ranking_type, ranking_type)).fetchall()
+        current, history, _ = radar_observations(conn, days, country=country, ranking_type=ranking_type)
     finally:
         conn.close()
-    def scope(row):
-        return (row['platform'], row['game_id'], row['country'], row['ranking_type'])
+    return design_summary(end, current, history, tags, curated_only)
 
-    previous = {scope(r): r['rank'] for r in rows if r['snapshot_date'] == yesterday}
-    weekly = {scope(r): r['rank'] for r in rows if r['snapshot_date'] == last_week}
+
+def design_summary(end, current, history, tags, curated_only):
+    """Group the same chart observations and labels used to select research examples."""
+    yesterday = (end - timedelta(days=1)).isoformat()
+    last_week = (end - timedelta(days=7)).isoformat()
     games = {}
-    for row in rows:
-        if row['snapshot_date'] != end.isoformat():
-            continue
-        key = scope(row)[:2]
-        before = previous.get(scope(row))
+    for chart, row in current:
+        key = (row['platform'], row['game_id'])
+        ranks = history[chart, row['game_id']]
+        before = ranks.get(yesterday)
         gain = before - row['rank'] if before else None
         # Keep one comparable observation per game, preferring its strongest move.
         if key not in games or (gain is not None and (games[key]['gain'] is None or gain > games[key]['gain'])):
-            week_rank = weekly.get(scope(row))
+            week_rank = ranks.get(last_week)
             games[key] = dict(row, gain=gain, week_gain=week_rank - row['rank'] if week_rank else None)
+            games[key].pop('icon_url')
 
     groups = defaultdict(list)
     unclassified = []
@@ -121,8 +122,7 @@ def design_radar(end, country='', ranking_type='all', curated_only=False):
                    'Đưa ra lựa chọn đầu tiên trong 5 giây.', 'Chỉ dùng ba loại vật phẩm.',
                    'Cho phép chơi bằng một tay.')
     for name, members in groups.items():
-        studios = {g['developer'].strip().casefold() for g in members if g['developer'] and
-                   g['developer'].strip().casefold() not in ('', 'n/a', 'unknown', 'không rõ')}
+        studios = {' '.join((g['developer'] or '').casefold().split()) for g in members} - _UNKNOWN_DEVELOPERS
         compared = [g for g in members if g['gain'] is not None]
         changes = [g['week_gain'] for g in members if g['week_gain'] is not None]
         rising = sorted((g for g in compared if g['gain'] > 0), key=lambda g: (-g['gain'], g['rank']))

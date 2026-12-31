@@ -8,3 +8,27 @@
   backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
+
+/* Keep all five directions comparable without a second horizontal scrollbar. */
+#opportunityList, #radarSelected { scroll-margin-top: 6rem; }
+#opportunityList[inert] { opacity: .5; }
+.radar-options { width: 100%; text-align: left; font-variant-numeric: tabular-nums; }
+.radar-options th, .radar-options td { padding: .65rem .6rem; }
+.radar-options thead { color: #94a3b8; }
+.radar-options tbody tr { cursor: pointer; border-top: 1px solid #1e293b; }
+.radar-options tbody tr:hover { background: #0f1b30; }
+.radar-options tbody tr.is-selected { background: #0d292e; box-shadow: inset 3px 0 #2dd4bf; }
+.radar-options tbody th { width: 34%; font-weight: 500; }
+.radar-options button { width: 100%; text-align: left; }
+.radar-options small { display: block; font-size: .7rem; color: #94a3b8; }
+@media (max-width: 960px) {
+  .radar-options, .radar-options tbody { display: block; }
+  .radar-options thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .radar-options tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: .5rem; gap: .5rem; }
+  .radar-options tbody th { grid-column: 1 / -1; width: auto; }
+  .radar-options th, .radar-options td { padding: 0; }
+  .radar-options td::before { content: attr(data-label); display: block; color: #94a3b8; font-size: .7rem; }
+}
+@media (max-width: 640px) {
+  #opportunityList, #radarSelected { scroll-margin-top: 12rem; }
+}

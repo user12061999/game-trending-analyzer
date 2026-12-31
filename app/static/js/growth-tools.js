@@ -1,6 +1,25 @@
 /* Creative spy, CPI vs LTV simulator, blue ocean finder */
 // --- FEATURE: CREATIVE AD SPY & VIDEO HOOK DECONSTRUCTOR ---
 let currentGeneratedScriptText = "";
+let currentCreativeArchetypes = [];
+
+function renderReferenceContext(elementId, context) {
+  const box = document.getElementById(elementId);
+  if (!box) return;
+  const sources = (context?.sources || []).map(source => {
+    let url;
+    try { url = new URL(source.url); } catch (_) { return ''; }
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';
+    return `<li class="space-y-1"><a href="${escHtml(url.href)}" target="_blank" rel="noopener noreferrer" class="text-sky-300 underline">${escHtml(source.publisher)} · ${escHtml(source.title)}</a>
+      <p>Đọc đối chiếu: ${escHtml(source.reviewed_on)} · ${escHtml(source.supports)}</p>
+      <p class="text-amber-300">Giới hạn: ${escHtml(source.does_not_support)}</p></li>`;
+  }).join('');
+  box.innerHTML = `<h3 class="text-sm font-bold text-white">Nguồn phương pháp và điểm chưa chắc chắn</h3>
+    <p class="text-xs text-amber-300">${escHtml(context?.note || 'Chưa có nguồn xác minh.')}</p>
+    <ul class="space-y-3 text-xs text-slate-300">${sources}</ul>
+    <details class="text-xs text-slate-300"><summary class="cursor-pointer font-semibold">Cần bổ sung dữ liệu</summary>
+      <ul class="list-disc pl-5 mt-2 space-y-1">${(context?.limitations || []).map(gap => `<li>${escHtml(gap)}</li>`).join('')}</ul></details>`;
+}
 
 async function loadCreativeSpy() {
   const grid = document.getElementById('creativeArchetypesGrid');
@@ -13,6 +32,8 @@ async function loadCreativeSpy() {
     const res = await fetch(`/api/mobile/creatives?genre=${genre}&network=${network}`);
     const data = await res.json();
     const items = data.archetypes || [];
+    currentCreativeArchetypes = items;
+    renderReferenceContext('creativeReferenceContext', data.reference_context);
 
     if (items.length === 0) {
       grid.innerHTML = '<div class="col-span-full py-8 text-center text-slate-500">Không tìm thấy trường phái video nào phù hợp với bộ lọc.</div>';
@@ -47,7 +68,7 @@ async function loadCreativeSpy() {
             </div>
             <div>
               <span class="text-[10px] text-slate-500 uppercase font-semibold block">Hiệu quả CPI</span>
-              <span class="text-[11px] font-bold text-amber-400">Tiết kiệm -40%</span>
+              <span class="text-[11px] font-bold text-amber-400">N/A</span>
             </div>
           </div>
 
@@ -61,8 +82,8 @@ async function loadCreativeSpy() {
             </h4>
             <div class="space-y-1.5 text-[11px]">
               <div><strong class="text-amber-300">⏱️ Hồi 1 (0-3s Hook):</strong> <span class="text-slate-300">${a.storyboard.hook_0_3s}</span></div>
-              <div><strong class="text-indigo-300">⏱️ Hồi 2 (3-12s Action):</strong> <span class="text-slate-300">${a.storyboard.action_3_12s}</span></div>
-              <div><strong class="text-emerald-300">⏱️ Hồi 3 (12-18s CTA):</strong> <span class="text-slate-300">${a.storyboard.cta_12_18s}</span></div>
+              <div><strong class="text-indigo-300">⏱️ Hồi 2 (Action):</strong> <span class="text-slate-300">${escHtml(Object.entries(a.storyboard).find(([key]) => key.startsWith('action_'))?.[1])}</span></div>
+              <div><strong class="text-emerald-300">⏱️ Hồi 3 (CTA):</strong> <span class="text-slate-300">${escHtml(Object.entries(a.storyboard).find(([key]) => key.startsWith('cta_'))?.[1])}</span></div>
             </div>
           </div>
         </div>
@@ -114,17 +135,18 @@ async function requestCustomAdScript() {
 
     document.getElementById('scriptResultArchetype').innerText = `Trường phái: ${data.recommended_archetype}`;
     document.getElementById('scriptResultHookText').innerText = `🎯 Text trên video (On-screen): "${data.on_screen_hook_text}"`;
+    document.getElementById('scriptValidationNote').innerText = data.validation_note || 'Kịch bản giả định chưa được đo hiệu quả.';
 
     const stepsBox = document.getElementById('scriptResultSteps');
     stepsBox.innerHTML = (data.script_steps || []).map(st => `
       <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1">
-        <span class="font-bold text-indigo-400 text-[11px]">${st.timeline}</span>
-        <p class="text-[11px] text-slate-300 leading-snug"><strong class="text-slate-400">Hình ảnh:</strong> ${st.visual}</p>
-        <p class="text-[11px] text-slate-400 leading-snug"><strong class="text-slate-400">Âm thanh:</strong> ${st.audio}</p>
+        <span class="font-bold text-indigo-400 text-[11px]">${escHtml(st.timeline)}</span>
+        <p class="text-[11px] text-slate-300 leading-snug"><strong class="text-slate-400">Hình ảnh:</strong> ${escHtml(st.visual)}</p>
+        <p class="text-[11px] text-slate-400 leading-snug"><strong class="text-slate-400">Âm thanh:</strong> ${escHtml(st.audio)}</p>
       </div>
     `).join('');
 
-    currentGeneratedScriptText = `KỊCH BẢN VIDEO ADS 20S CHO: ${title}\nTrường phái: ${data.recommended_archetype}\nText màn hình: ${data.on_screen_hook_text}\n\n` +
+    currentGeneratedScriptText = `${data.validation_note}\n\nKỊCH BẢN VIDEO ADS 20S CHO: ${title}\nTrường phái: ${data.recommended_archetype}\nText màn hình: ${data.on_screen_hook_text}\n\n` +
       (data.script_steps || []).map(st => `${st.timeline}\n- Hình ảnh: ${st.visual}\n- Âm thanh: ${st.audio}\n`).join('\n');
 
     document.getElementById('generatedScriptResultBox').classList.remove('hidden');
@@ -145,8 +167,17 @@ function copyGeneratedScript() {
   }
 }
 
-function copyArchetypeScript(archetypeId) {
-  showToast('Đã sao chép kịch bản mẫu vào clipboard!', 'check-circle');
+async function copyArchetypeScript(archetypeId) {
+  const archetype = currentCreativeArchetypes.find(item => item.id === archetypeId);
+  if (!archetype) return;
+  const text = `${archetype.title}\nBản mẫu giả định, chưa đo CTR/CVR/CPI. Kiểm tra gameplay và ưu đãi trước khi sản xuất.\n\n` +
+    Object.entries(archetype.storyboard || {}).map(([key, value]) => `${key}: ${value}`).join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('Đã sao chép kịch bản mẫu vào clipboard!', 'check-circle');
+  } catch (_) {
+    showToast('Chưa thể sao chép; trình duyệt cần quyền truy cập clipboard.');
+  }
 }
 
 // --- FEATURE: CPI VS LTV SIMULATOR ---
@@ -304,18 +335,19 @@ function initSimulatorTab() {
 async function loadBlueOceanRadar() {
   const filter = document.getElementById('boFilterType').value;
   const grid = document.getElementById('blueOceanGrid');
-  grid.innerHTML = '<div class="col-span-full py-8 text-center text-slate-400">Đang quét ma trận đại dương xanh...</div>';
+  grid.innerHTML = '<div class="col-span-full py-8 text-center text-slate-400">Đang tải thư viện giả thuyết...</div>';
 
   try {
     const res = await fetch(`/api/mobile/blue-ocean?classification=${filter}`);
     const data = await res.json();
+    renderReferenceContext('blueOceanReferenceContext', data.reference_context);
 
     // Macro stats
     const st = data.stats || {};
-    document.getElementById('boStatBlue').innerText = st.blue_oceans_count || 0;
-    document.getElementById('boStatGolden').innerText = st.golden_niches_count || 0;
-    document.getElementById('boStatRed').innerText = st.red_oceans_danger_count || 0;
-    document.getElementById('boStatAging').innerText = st.aging_monopolies_count || 0;
+    document.getElementById('boStatBlue').innerText = st.total_hypotheses ?? 0;
+    document.getElementById('boStatGolden').innerText = st.verified_niches_count ?? 0;
+    document.getElementById('boStatRed').innerText = st.unverified_count ?? 0;
+    document.getElementById('boStatAging').innerText = data.reference_context?.sources?.length ?? 0;
 
     // Niches grid
     const niches = data.niches || [];
@@ -372,12 +404,12 @@ async function loadBlueOceanRadar() {
             </div>
 
             <div class="p-3 rounded-xl bg-slate-950 border border-slate-800/80 space-y-1 text-xs">
-              <span class="text-[10px] font-bold text-sky-400 uppercase tracking-wider block">Phân Tích Khoảng Trống Thị Trường:</span>
+              <span class="text-[10px] font-bold text-sky-400 uppercase tracking-wider block">Trạng thái bằng chứng:</span>
               <p class="text-[11px] text-slate-300 leading-relaxed">${n.market_gap_analysis}</p>
             </div>
 
             <div class="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/20 space-y-1 text-xs">
-              <span class="text-[10px] font-bold text-emerald-300 uppercase tracking-wider block">💡 Khuyến Nghị Ý Tưởng (Studio Pitch):</span>
+              <span class="text-[10px] font-bold text-emerald-300 uppercase tracking-wider block">💡 Ý tưởng để kiểm thử:</span>
               <p class="text-[11px] text-emerald-200/90 leading-relaxed">${n.recommended_studio_pitch}</p>
             </div>
           </div>
@@ -407,7 +439,7 @@ async function loadBlueOceanRadar() {
           <span>${m.vulnerability_score}</span>
         </div>
       </div>
-    `).join('');
+    `).join('') || '<p class="text-xs text-slate-400">Chưa có bằng chứng để kết luận đối thủ dễ bị thay thế.</p>';
 
     lucide.createIcons();
   } catch (err) {

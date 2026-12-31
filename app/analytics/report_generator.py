@@ -3,13 +3,36 @@
 import io
 from typing import Dict, Any, Optional
 from datetime import datetime, date, timedelta
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import pandas as pd
 from app.analytics.trend_analyzer import TrendAnalyzer
 from app.database.db import get_db_connection
 from app.database.rank_changes import RANKED_SNAPSHOTS
 from app.analytics.market_signals import MarketSignals
 from app.data_quality import public_snapshot
-from app.services.crawl_coverage import chart_run_status
+from app.services.crawl_coverage import chart_run_status, coverage_history
+
+
+def _report_source_url(value):
+    """Keep public citations without authentication parameters from older imports."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = urlsplit(value.strip())
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
+            return None
+        parsed.port  # Reject malformed ports instead of exporting an unusable citation.
+        def public_parameter(key):
+            name = "".join(char for char in key.lower() if char.isalnum())
+            return (name not in {"key", "auth", "authorization", "sig", "accesskey"}
+                    and "apikey" not in name
+                    and not name.endswith(("token", "password", "secret", "signature", "credential", "credentials")))
+
+        query = [(key, value) for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+                 if public_parameter(key)]
+        return urlunsplit((parsed.scheme.lower(), parsed.netloc, parsed.path, urlencode(query), ""))
+    except ValueError:
+        return None
 
 
 def _verified_top_n(day, games, run):
@@ -38,15 +61,18 @@ class ReportGenerator:
     def __init__(self):
         self.analyzer = TrendAnalyzer()
 
-    def generate_market_report(self, target_date: Optional[str] = None, period: str = "daily") -> Dict[str, Any]:
+    def generate_market_report(self, target_date: Optional[str] = None, period: str = "daily",
+                               persist: bool = True) -> Dict[str, Any]:
         """Generates a comprehensive market intelligence report in markdown format."""
         if not target_date:
             target_date = self.analyzer.get_latest_snapshot_date()
         if period not in ("daily", "weekly"):
             raise ValueError("period phải là daily hoặc weekly")
-        date.fromisoformat(target_date)
+        end = date.fromisoformat(target_date)
         if period == "weekly":
-            return self._weekly_report(target_date)
+            if end < date(1, 1, 14) or end > date.today():
+                raise ValueError("Ngày cuối báo cáo tuần phải từ 0001-01-14 và không ở tương lai.")
+            return self._weekly_report(target_date, persist=persist)
 
         overview = self.analyzer.get_market_overview(target_date)
         genre_dist = self.analyzer.get_genre_distribution(target_date=target_date)
@@ -112,15 +138,15 @@ class ReportGenerator:
 
         md_content = "\n".join(md)
 
-        # Save to DB
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("""
-        INSERT INTO market_reports (created_at, period, target_date, title, summary_markdown)
-        VALUES (?, ?, ?, ?, ?)
-        """, (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), period, target_date, report_title, md_content))
-        conn.commit()
-        conn.close()
+        if persist:
+            conn = get_db_connection()
+            try:
+                conn.execute("""INSERT INTO market_reports (created_at, period, target_date, title, summary_markdown)
+                    VALUES (?, ?, ?, ?, ?)""",
+                    (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), period, target_date, report_title, md_content))
+                conn.commit()
+            finally:
+                conn.close()
 
         return {
             "title": report_title,
@@ -129,12 +155,13 @@ class ReportGenerator:
             "markdown": md_content
         }
 
-    def _weekly_report(self, target_date):
+    def _weekly_report(self, target_date, persist=True):
         end = date.fromisoformat(target_date)
         start, previous_start = end - timedelta(days=6), end - timedelta(days=13)
         previous_end = start - timedelta(days=1)
         conn = get_db_connection()
         try:
+            conn.execute("BEGIN")
             rows = [dict(r) for r in conn.execute(f"""SELECT * FROM {RANKED_SNAPSHOTS}
                 WHERE snapshot_date BETWEEN ? AND ? AND period_type = 'daily'
                   AND rank_source IN ('official_chart','external_chart')
@@ -145,10 +172,23 @@ class ReportGenerator:
                     ORDER BY snapshot_date, collected_at, id""", (previous_start.isoformat(), target_date)):
                 chart = (run["platform"], run["country"], run["ranking_type"])
                 latest_runs[chart, run["snapshot_date"] >= start.isoformat()] = run
+            audit = coverage_history(days=14, end_date=end, connection=conn)
         finally:
             conn.close()
         current = [r for r in rows if r["snapshot_date"] >= start.isoformat()]
         previous = [r for r in rows if r["snapshot_date"] < start.isoformat()]
+        observed_dates = {row["snapshot_date"] for row in rows}
+        missing_dates = {
+            "current": [(start + timedelta(days=offset)).isoformat() for offset in range(7)
+                        if (start + timedelta(days=offset)).isoformat() not in observed_dates],
+            "previous": [(previous_start + timedelta(days=offset)).isoformat() for offset in range(7)
+                         if (previous_start + timedelta(days=offset)).isoformat() not in observed_dates],
+        }
+        sources = sorted({url for row in rows if (url := _report_source_url(row.get("source_url")))})
+        generated_at = datetime.now().isoformat(timespec="seconds")
+        data_note = ("Phạm vi là mẫu game có quan sát BXH chính thức hoặc BXH nhập ngoài, không đại diện toàn thị trường. "
+                     "Google Play Search và mẫu hoạt động SteamSpy không được dùng làm BXH trong báo cáo. "
+                     "Doanh thu/lượt tải, khi có hiển thị, là kịch bản ước tính từ mô hình, không phải số liệu thực tế.")
 
         def last_charts(items):
             charts = {}
@@ -189,14 +229,24 @@ class ReportGenerator:
                                       "current_date": new_day, "previous_date": old_day, "skip_reason": reason})
         lines = [f"# {title}", "", f"> So với {previous_start.isoformat()} → {previous_end.isoformat()}",
                  f"> Có dữ liệu trong {current_days}/7 ngày của tuần này và {previous_days}/7 ngày của tuần trước.",
-                 "> Mẫu gồm BXH chính thức và BXH nhập ngoài. Ngày thiếu dữ liệu được để trống.",
+                 f"> {data_note}",
                  "", "## Tổng hợp", f"- Game duy nhất tuần này: {len({r['game_id'] for r in current})}.",
                  f"- Bản ghi BXH: {len(current)} (tuần trước: {len(previous)}).",
-                  "", "## Độ phủ từng bảng"]
+                 "", "## Ngày chưa có quan sát BXH",
+                 f"- Tuần này: {', '.join(missing_dates['current']) or 'không có ngày trống'}.",
+                 f"- Tuần trước: {', '.join(missing_dates['previous']) or 'không có ngày trống'}.",
+                 "- Có quan sát không đồng nghĩa bảng đã đầy đủ. Không tạo thêm điểm cho ngày trống.",
+                 "", "## Độ phủ từng bảng"]
         for c in coverage_by_chart:
             note = (f"Bỏ qua so sánh vào/rời Top vì {c['skip_reason']}." if c["skip_reason"]
                     else f"So sánh {c['previous_date']} → {c['current_date']}.")
             lines.append(f"- {c['platform']}/{c['country']}/{c['ranking_type']} · Tuần này {c['current_days']}/7, tuần trước {c['previous_days']}/7 ngày. {note}")
+        lines += ["", "## Kiểm tra độ đầy đủ theo cấu hình hiện tại",
+                  f"- {audit['ranked_chart_days']['complete']}/{audit['expected_ranked_chart_days']} tổ hợp ngày/BXH được xác nhận đầy đủ trong hai kỳ.",
+                  f"- Chưa xác minh: {audit['ranked_chart_days']['unverified']}; thiếu: {audit['ranked_chart_days']['missing']}; "
+                  f"lỗi: {audit['ranked_chart_days']['failed']}; chưa đủ: {audit['ranked_chart_days']['partial']}; "
+                  f"đổi cấu hình: {audit['ranked_chart_days']['configuration_changed']}.",
+                  *[f"- {limitation}" for limitation in audit["limitations"]]]
         lines += ["", "## Game tăng trưởng bền vững"]
         lines += [f"- {g['title']} · {g['platform']}/{g['country']}/{g['ranking_type']}: #{g['start_rank']} → #{g['current_rank']} qua {g['observations']} lần quan sát." for g in breakouts[:10]] or ["- Chưa đủ tín hiệu tăng trưởng bền vững."]
         comparable = any(not c["skip_reason"] for c in coverage_by_chart)
@@ -212,19 +262,26 @@ class ReportGenerator:
             lines += [f"- {g['genre']}: {g['share_pct']:.1f}% (chênh {g['delta_pp']:+.1f} điểm phần trăm)." for g in trends["genres"][:10]]
         else:
             lines.append("- Chưa đủ dữ liệu cho cả hai kỳ.")
-        sources = sorted({r.get("source_url") for r in current if r.get("source_url")})
-        lines += ["", "## Nguồn", *[f"- {url}" for url in sources],
+        lines += ["", "## Nguồn của cả hai kỳ", *[f"- {url}" for url in sources],
                   "- Doanh thu/lượt tải là kịch bản mô hình khi có hiển thị, không phải số liệu doanh thu thực tế."]
         markdown = "\n".join(lines)
-        conn = get_db_connection()
-        try:
-            conn.execute("INSERT INTO market_reports (created_at, period, target_date, title, summary_markdown) VALUES (?, ?, ?, ?, ?)",
-                         (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "weekly", target_date, title, markdown))
-            conn.commit()
-        finally:
-            conn.close()
+        if persist:
+            conn = get_db_connection()
+            try:
+                conn.execute("INSERT INTO market_reports (created_at, period, target_date, title, summary_markdown) VALUES (?, ?, ?, ?, ?)",
+                             (generated_at, "weekly", target_date, title, markdown))
+                conn.commit()
+            finally:
+                conn.close()
         return {"title": title, "target_date": target_date, "period": "weekly", "markdown": markdown,
+                "window": {"start": start.isoformat(), "end": target_date,
+                           "previous_start": previous_start.isoformat(), "previous_end": previous_end.isoformat()},
+                "generated_at": generated_at,
+                "summary": {"unique_games": len({r["game_id"] for r in current}),
+                            "current_records": len(current), "previous_records": len(previous)},
                 "coverage": {"current_days": current_days, "previous_days": previous_days},
+                "coverage_audit": audit, "missing_dates": missing_dates, "sources": sources,
+                "genre_trends": trends, "data_note": data_note,
                 "coverage_by_chart": coverage_by_chart,
                 "entered": entered, "exited": exited, "breakouts": breakouts}
 

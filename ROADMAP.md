@@ -1,8 +1,10 @@
 # 🗺️ Lộ Trình Phát Triển
 
-Cập nhật: 2026-12-10
+Cập nhật ngày 31/12/2026
 
 Nguyên tắc xuyên suốt: **số liệu nào hiển thị trên dashboard cũng phải cho biết nó là dữ liệu crawl thật, ước tính từ mô hình, mô phỏng giả định hay nội dung sinh tự động.**
+
+Sổ dữ liệu còn thiếu và cách bổ sung nguồn: [DATA_UNCERTAINTIES.md](DATA_UNCERTAINTIES.md).
 
 ---
 
@@ -27,6 +29,13 @@ Nguyên tắc xuyên suốt: **số liệu nào hiển thị trên dashboard cũ
 - [x] Kết nối feed CSV Android có Bearer token tùy chọn; kiểm tra đúng ngày/quốc gia/loại bảng, đủ Top N và giữ riêng lịch sử tìm kiếm. Cần người dùng cấu hình nguồn được phép sử dụng.
 - [x] Theo dõi đối thủ trực tiếp ngoài Top N, review trước/sau cập nhật, gắn nhãn phân khúc và bản tin nghiên cứu cá nhân.
 - [x] Cảnh báo Watchlist theo mục tiêu và loại thay đổi; chống trùng từng kênh, thử lại kênh gửi lỗi và không gửi lịch sử cũ. Mặc định tắt, cần bật trong Cài Đặt.
+- [x] Chuẩn bị CSV hiệu chỉnh doanh thu: mẫu trống, xem trước, kiểm tra phạm vi/nguồn/kỳ đo/USD, chống trùng và tách game kiểm định; còn chờ dữ liệu thật.
+- [x] Đối chiếu ngưỡng cảnh báo 7/14/30 ngày với độ phủ từng BXH, loại nguồn lỗi/thiếu và chỉ đề xuất khi đủ lịch sử; không gửi tin hoặc tự sửa cấu hình.
+- [x] Kiểm tra thử feed Android từ cấu hình chưa lưu, đúng ngày/quốc gia/loại bảng/Top N; không ghi dữ liệu hoặc bật crawl.
+- [x] Creative/Blue Ocean có danh mục bốn nguồn phương pháp chính thống, ngày đối chiếu và giới hạn; bỏ hứa hẹn hiệu quả/phân loại cơ hội chưa có bằng chứng.
+- [x] Rà soát độ phủ crawl theo snapshot thực tế, manifest và nguồn/ngày; tách lịch sử chưa xác minh khỏi ngày thiếu. Khôi phục lịch Windows với retry mỗi giờ/sau đăng nhập; crawl thực tế 30/12 đủ 18 nguồn và chạy tác vụ Windows trả mã 0. Cảnh báo sức khỏe bỏ qua nguồn đã ngừng cấu hình và nhận đúng trạng thái thiếu/chưa xác minh.
+- [x] Tải báo cáo tuần PDF từ dashboard: đối chiếu hai kỳ 7 ngày, audit độ phủ, ngày thiếu, phạm vi so sánh từng bảng, nguồn hai kỳ và nhãn doanh thu ước tính. Font đa ngôn ngữ được nhúng; xuất từ dữ liệu đã lưu, không gọi mạng hoặc ghi thêm báo cáo.
+- [x] Chuẩn bị dịch vụ Windows có Python riêng, kiểm tra tiến trình và khôi phục lịch cũ khi gỡ. Đã thử worker trên dữ liệu tạm và khôi phục bản sao ngày 31/12 vào SQLite riêng. Thao tác quản trị mới được kiểm thử bằng mô phỏng.
 
 | Commit | Nội dung |
 |---|---|
@@ -36,7 +45,7 @@ Nguyên tắc xuyên suốt: **số liệu nào hiển thị trên dashboard cũ
 | `3fb69bb` | Cảnh báo Discord/Telegram sau mỗi lần crawl, có chống gửi trùng: bản tin ngày, breakout, bứt phá bền vững, crawl lỗi, bản tin thể loại hằng tuần |
 | `6b6a802` | Review Miner chỉ dùng review thật (thêm Google Play), radar ghi rõ nguồn, nhãn loại dữ liệu trên 20 tab, vá XSS |
 
-**Trạng thái dữ liệu:** crawl tự động chạy ổn định từ 23/11/2026 (~770 bản ghi/ngày).
+Ngày **31/12/2026** đã thu 730 bản ghi, đủ 9 BXH và 9 mẫu khám phá theo cấu hình. Kỳ 02–31/12 còn 14 ngày không có snapshot và 3 ngày có bảng chưa xác minh đầy đủ. Kỳ 18–31/12 có 42,9% cặp ngày/BXH đủ đối chiếu. Giữ ngưỡng cảnh báo hiện tại và tiếp tục thu thập lịch sử.
 
 ---
 
@@ -44,25 +53,27 @@ Nguyên tắc xuyên suốt: **số liệu nào hiển thị trên dashboard cũ
 
 ### Ưu tiên cao
 
+- [ ] **Triển khai dịch vụ Windows** bằng quyền quản trị theo [README](README.md). Sau lần khởi động lại, kiểm tra mốc hoạt động trước khi đăng nhập, kết quả crawl từng nguồn và bản sao lưu định kỳ. Theo dõi đủ 9 BXH mỗi ngày trong 14 ngày liên tiếp.
+- [ ] **Sửa mô tả Steam trong Auto Research**. Ngày 30 và 31/12 đều lỗi 4/10 lượt. Kiểm tra nguồn dự phòng, tách lỗi mạng khỏi thiếu mô tả và đo số game có thể phân loại sau khi sửa.
 - [ ] **Cấu hình kênh cảnh báo** *(người dùng)* — điền Discord Webhook hoặc Telegram Bot trong *Cài Đặt → Cấu Hình Cảnh Báo*, bấm "Gửi Thử Nghiệm". Hiện chưa có kênh nào nên chưa có cảnh báo nào được gửi.
 - [ ] **Nhập dữ liệu hiệu chỉnh doanh thu** *(người dùng)* — 3–5 game đã biết doanh thu thật cho mỗi thị trường quan tâm (VN, US…) trong *Cài Đặt → Hiệu Chỉnh Mô Hình*.
-- [ ] **Chỉnh ngưỡng cảnh báo** — sau ~1 tuần dữ liệu (từ ~30/11/2026), xem tab Tín Hiệu Thị Trường và điều chỉnh ngưỡng breakout / bứt phá bền vững cho phù hợp lượng tin mong muốn.
+- [ ] **Chỉnh ngưỡng cảnh báo trên dữ liệu đủ** — công cụ đối chiếu đã xong; lịch sử hiện tại chưa đủ nên giữ ngưỡng. Thu thập bảng đầy đủ rồi chạy lại trong Cài Đặt → Cấu Hình Cảnh Báo.
 - [x] **Quản lý Radar có xác minh** — có thể tự thêm/sửa game kèm nguồn, ngày kiểm tra và trạng thái phát hành; thông tin chưa xác minh không có countdown. Khả năng tự khám phá pre-order bằng App Store Search vẫn hạn chế; tiếp tục cần nguồn tự động tốt hơn.
 - [x] **CI trên GitHub Actions** — đã có workflow cho push/PR, sẽ chạy trên GitHub khi đẩy thay đổi lên repository.
 
 ### Ưu tiên trung bình
 
 - [ ] **Cấu hình nhà cung cấp BXH Android** *(người dùng)* — đã có nhập CSV và connector feed CSV tự động, còn cần URL/token của nguồn có quyền truy cập. Connector chuẩn hóa không phải API Google Play chính thức; API nhà cung cấp trả JSON cần chuyển đổi sang CSV.
-- [ ] **Review Steam bị chặn** — endpoint `store.steampowered.com/appreviews` chuyển hướng về trang chủ từ mạng hiện tại (các API Steam khác vẫn chạy). Thử Steam Web API chính thức với API key, hoặc ghi rõ hạn chế.
-- [ ] **Tự vendor thư viện front-end** — tải Tailwind/Chart.js/Lucide về `app/static/vendor/` để dashboard chạy được khi không có mạng và không phụ thuộc CDN (Tailwind CDN không hỗ trợ SRI).
-- [ ] **Bổ sung nguồn xác minh cho thư viện tham khảo** — đã gom công cụ, ẩn các chỉ số không có căn cứ và bỏ lịch/changelog giả. Nguồn thực tế cho benchmark Creative/Blue Ocean vẫn cần thu thập; không kết luận cơ hội kinh doanh chỉ từ ít game trong Top.
+- [x] **Khôi phục review Steam** — chuyển endpoint Store đã ngừng khuyến nghị sang `IUserReviewsService/GetAppReviews` chính thức, không cần API key, cho Review Miner, thống kê Steam và Watchlist. Phân biệt lỗi nguồn với mẫu rỗng; lịch sử Watchlist ghi rõ lỗi và giao diện dùng phiếu khuyên/không khuyên chơi thay thang sao.
+- [x] **Tự vendor thư viện front-end** — Tailwind CSS được biên dịch sẵn, Chart.js/Lucide được lưu trong `app/static/vendor/` cùng giấy phép và SHA-256; CI kiểm tra build khớp nguồn. Pitch deck HTML nhúng CSS để mở độc lập khi không có mạng. Crawl, AI và ảnh cửa hàng vẫn cần Internet.
+- [ ] **Bổ sung bằng chứng đo cho thư viện tham khảo** — đã có nguồn phương pháp TikTok/Google/Apple, ghi rõ giới hạn và danh sách dữ liệu thiếu. Benchmark chiến dịch và bằng chứng cơ hội Creative/Blue Ocean vẫn cần thu thập; không kết luận từ số ít game trong Top.
 
 ### Ý tưởng sau này
 
-- [ ] Xuất báo cáo tuần dạng PDF / gửi kèm bản tin.
+- [x] Xuất báo cáo tuần dạng PDF.
+- [ ] Gửi PDF tuần kèm bản tin (chưa tích hợp; cần người dùng cấu hình kênh).
 - [x] So sánh nhiều thị trường cho cùng một game (rank VN vs US vs JP theo thời gian).
 - [x] Theo dõi đối thủ cụ thể: cảnh báo riêng khi game trong Watchlist đổi hạng mạnh hoặc ra bản cập nhật.
-- [ ] Đóng gói chạy nền như Windows service / Docker để không cần đăng nhập Windows.
 
 ---
 
@@ -74,5 +85,5 @@ Nguyên tắc xuyên suốt: **số liệu nào hiển thị trên dashboard cũ
 | Crawler Google Play vẫn là tìm kiếm; feed BXH bên ngoài chưa tự cấu hình | Không phân tích doanh thu/breakout từ kết quả tìm kiếm | Có connector CSV; cần nguồn được phép dùng và hiệu chỉnh riêng |
 | Mobile không có bảng "global" trong crawler hiện tại | Không đại diện dữ liệu US thành toàn cầu | Cả hai crawler bỏ qua global |
 | Radar tự khám phá còn hạn chế | Cần biên tập nguồn thông báo/store cho game quan tâm | Có quy trình xác minh, ngày kiểm tra, trạng thái; số hype/lượt đăng ký nhập tay được ẩn |
-| Review Steam bị chặn từ mạng hiện tại | Tab review game PC trống | Hiển thị lý do, không dùng review giả |
-| Task tự động chỉ chạy khi đã đăng nhập Windows | Máy ở màn hình khóa đăng nhập thì task chờ | Không lưu mật khẩu Windows |
+| Nguồn review Steam có thể lỗi mạng hoặc giới hạn truy cập | Tạm thời không tải được review mới | Hiển thị lý do, không suy ra game chưa có review; lịch sử đã lưu vẫn giữ nguyên |
+| Máy hiện dùng Task Scheduler, cần đăng nhập Windows | Dịch vụ đã chuẩn bị nhưng chưa được cài | Cần kiểm tra sau khởi động lại và trước đăng nhập |

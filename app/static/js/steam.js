@@ -105,6 +105,7 @@ function renderSteamLiveCard(data) {
               ${r.review_score_desc}${r.positive_percent != null ? ` (${r.positive_percent}%)` : ''}
             </div>
             <span class="text-[10px] text-slate-400">${fmt(r.total_reviews)} đánh giá (${fmt(r.total_positive)} tích cực)</span>
+            ${r.error ? `<p class="text-[11px] text-amber-300" role="status">${escHtml(r.error)}</p>` : ''}
           </div>
 
           <!-- Price & Release -->

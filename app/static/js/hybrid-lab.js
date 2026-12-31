@@ -60,7 +60,7 @@ async function searchHybridGameAutocomplete(target) {
     dropdown.innerHTML = games.map(g => `
       <div onclick="selectHybridGame('${target}', '${g.game_id}', '${escape(g.title)}', '${escape(g.genre || 'Action')}', '${g.icon_url || ''}')" class="p-2 hover:bg-slate-800 cursor-pointer flex items-center justify-between border-b border-slate-800 last:border-none">
         <div class="flex items-center gap-2 truncate">
-          <img src="${g.icon_url}" class="w-6 h-6 rounded object-cover bg-slate-700" onerror="this.src='https://placehold.co/24x24/1e293b/white?text=G'">
+          <img src="${g.icon_url}" class="w-6 h-6 rounded object-cover bg-slate-700" onerror="this.onerror=null;this.src='/static/radar.svg'">
           <span class="font-bold text-white text-xs truncate">${g.title}</span>
         </div>
         <span class="text-[10px] text-slate-400 font-mono">#${g.rank}</span>

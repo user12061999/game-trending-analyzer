@@ -4,7 +4,7 @@ from typing import Annotated, Optional, List, Literal
 from datetime import date, datetime
 from decimal import Decimal
 
-from fastapi import APIRouter, Query, BackgroundTasks, Request
+from fastapi import APIRouter, Query, BackgroundTasks, Request, HTTPException
 from pydantic import BaseModel, Field, PositiveInt
 from fastapi.responses import HTMLResponse, StreamingResponse, Response
 
@@ -25,6 +25,7 @@ from app.services.container import (
 )
 
 from app.analytics.market_signals import MarketSignals
+from app.analytics.opportunity_radar import daily_brief
 from app.analytics.research_picks import research_picks
 from app.analytics.weekly_prototypes import weekly_prototypes
 from app.analytics.design_radar import design_radar, game_dna
@@ -67,18 +68,23 @@ class PrototypePlan(BaseModel):
 
 @router.post('/api/signals/research-picks')
 @router.get('/api/signals/research-picks')
-def get_research_picks(target_date: date, country: str = '',
+def get_research_picks(target_date: date = Query(ge=date(1, 1, 8)), country: str = Query('', max_length=6),
                        signal: ResearchSignal = 'all',
                        limit: int = Query(6, ge=1, le=50), offset: int = Query(0, ge=0),
-                       plan: Optional[PrototypePlan] = None, mechanic: str = '', include_opportunities: bool = False,
+                       plan: Optional[PrototypePlan] = None, mechanic: str = Query('', max_length=80), include_opportunities: bool = False,
                        curated_only: bool = False):
     plan = plan or PrototypePlan()
-    return research_picks(target_date, country, signal, limit, offset, mechanic=mechanic,
-                          include_opportunities=include_opportunities, curated_only=curated_only, **plan.model_dump())
+    result = research_picks(target_date, country, signal, limit, offset, mechanic=mechanic,
+                            include_opportunities=include_opportunities, curated_only=curated_only, **plan.model_dump())
+    if include_opportunities:
+        # The download and the displayed cards must describe the same observation,
+        # even when a crawl or a change of labels happens after the request.
+        result['radar_brief'] = daily_brief(result['opportunities'], country, signal, mechanic)
+    return result
 
 
 @router.get('/api/signals/design-radar')
-def get_design_radar(target_date: date, country: str = '', ranking_type: str = 'all', curated_only: bool = False):
+def get_design_radar(target_date: date = Query(ge=date(1, 1, 8)), country: str = '', ranking_type: str = 'all', curated_only: bool = False):
     radar = design_radar(target_date, country, ranking_type, curated_only)
     attach_scan_summaries(radar['unclassified'])
     return radar
@@ -117,8 +123,27 @@ async def get_genres(platform: Optional[str] = "all", country: Optional[str] = "
     return analyzer.get_genre_distribution(platform=platform, country=country, target_date=target_date)
 
 @router.get("/api/report")
-async def get_report(target_date: Optional[date] = None, period: str = Query("daily", pattern="^(daily|weekly)$")):
-    return report_generator.generate_market_report(target_date=target_date.isoformat() if target_date else None, period=period)
+def get_report(target_date: Optional[date] = None, period: str = Query("daily", pattern="^(daily|weekly)$")):
+    try:
+        return report_generator.generate_market_report(target_date=target_date.isoformat() if target_date else None, period=period)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.get('/api/report/weekly.pdf')
+def get_weekly_report_pdf(target_date: Optional[date] = None):
+    from app.analytics.weekly_report_pdf import render_weekly_pdf
+
+    try:
+        report = report_generator.generate_market_report(
+            target_date=target_date.isoformat() if target_date else None, period='weekly', persist=False)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return Response(render_weekly_pdf(report), media_type='application/pdf', headers={
+        'Content-Disposition': f'attachment; filename="game_market_weekly_{report["target_date"]}.pdf"',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+    })
 
 
 @router.post('/api/report/weekly-prototypes')

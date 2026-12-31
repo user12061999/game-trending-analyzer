@@ -1,0 +1,40 @@
+<section class="glass-card rounded-xl p-4 space-y-3 text-xs" aria-labelledby="calibImportHeading">
+  <h3 id="calibImportHeading" class="text-sm font-bold text-white">Chuẩn bị bộ dữ liệu thật · nhập CSV</h3>
+  <div id="calibDatasetReadiness" class="space-y-2 text-slate-300" aria-live="polite"></div>
+  <p class="text-slate-400 leading-relaxed">Cần 3–5 game để hiệu chỉnh mỗi cửa hàng/quốc gia/loại bảng và game kiểm định riêng. Chưa có số liệu thật thì giữ bộ dữ liệu trống; nguồn doanh thu gộp toàn cầu hoặc ước tính không thay thế số liệu đúng phạm vi. Dùng cùng tên game qua các kỳ để phát hiện trùng.</p>
+  <p class="text-amber-300 leading-relaxed">URL và số liệu do bạn cung cấp; hệ thống chưa xác minh nội dung nguồn. Các game cần cùng định nghĩa doanh thu (ví dụ doanh thu gộp hoặc doanh thu studio thực nhận). Đủ số mẫu chỉ cho phép xem xét sai số, chưa chứng minh dự báo chính xác.</p>
+  <form id="calibImportForm" onsubmit="previewCalibrationImport(event)" class="space-y-3">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <label>Cửa hàng
+        <select id="calibImportPlatform" onchange="syncCalibrationImportScope()" class="block mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 p-2">
+          <option value="mobile_appstore">iOS App Store</option>
+          <option value="mobile_googleplay">Android Google Play</option>
+          <option value="pc_steam">Steam</option>
+        </select>
+      </label>
+      <label>Quốc gia
+        <select id="calibImportCountry" onchange="clearCalibrationImportPreview()" class="block mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 p-2">
+          {% for c in supported_countries %}<option value="{{ c.code }}" {% if c.code == 'us' %}selected{% endif %}>{{ c.flag }} {{ c.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Loại bảng
+        <select id="calibImportChart" onchange="clearCalibrationImportPreview()" class="block mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 p-2">
+          <option value="top_grossing">top_grossing</option>
+          <option value="top_free">top_free</option>
+        </select>
+      </label>
+    </div>
+    <div class="flex flex-wrap items-center gap-3">
+      <a href="/api/calibration/import-template" download class="rounded-lg bg-slate-800 text-amber-200 px-3 py-2">Tải mẫu CSV trống</a>
+      <label class="text-slate-300">Mở CSV UTF-8 <input type="file" accept=".csv,text/csv" onchange="readCalibrationCsvFile(event)" class="max-w-full"></label>
+    </div>
+    <label class="block text-slate-300">Nội dung CSV (tối đa 100 dòng)
+      <textarea id="calibImportCsv" required rows="5" maxlength="250000" spellcheck="false" oninput="clearCalibrationImportPreview()" class="block mt-1 w-full rounded-lg bg-slate-950 border border-slate-700 p-2 font-mono"></textarea>
+    </label>
+    <p class="text-slate-400 leading-relaxed">Cột <code>actual_monthly_revenue</code> chứa tổng doanh thu USD trong <code>period_start</code>–<code>period_end</code>; <code>rank</code> là hạng trung bình cùng kỳ. <code>currency=USD</code>; <code>is_validation=1</code> để giữ game riêng kiểm định, <code>0</code> để hiệu chỉnh. Kỳ đo phải đã kết thúc. Tên game trong cùng cửa hàng/loại bảng luôn thuộc một tập, kể cả khác kỳ/quốc gia.</p>
+    <button type="submit" class="rounded-lg bg-slate-800 text-white px-4 py-2 font-semibold">Xem trước · chưa lưu</button>
+  </form>
+  <div id="calibImportResults" class="space-y-2" aria-live="polite"></div>
+  <label class="flex items-start gap-2 text-slate-300"><input id="calibImportConfirmed" type="checkbox" onchange="updateCalibrationImportButton()" class="mt-0.5">Tôi xác nhận đây là doanh thu thật bằng USD, nguồn và hạng trung bình khớp đúng cửa hàng, quốc gia và kỳ đo của từng dòng.</label>
+  <button id="calibImportCommit" type="button" disabled onclick="commitCalibrationImport()" class="rounded-lg bg-amber-700 text-white px-4 py-2 font-semibold disabled:opacity-40">Xác nhận nhập toàn bộ</button>
+</section>

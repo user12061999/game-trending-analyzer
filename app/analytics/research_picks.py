@@ -3,11 +3,11 @@ from collections import defaultdict
 from datetime import date, timedelta
 
 from app.database.db import get_db_connection
-from app.database.rank_changes import chart_usable_sql
-from app.analytics.design_radar import saved_mechanics
+from app.analytics.design_radar import design_summary, saved_mechanics
 from app.analytics.gameplay_classifier import mechanic_labels
 from app.analytics.opportunity_radar import opportunity_radar, prototype_fit
 from app.analytics.prototype_performance import tested_by_mechanic
+from app.analytics.radar_sources import radar_observations
 
 
 def _opportunity_score(game, markets, capacity, effort):
@@ -26,33 +26,22 @@ def research_picks(end: date, country='', signal='all', limit=6, offset=0, capac
                    include_opportunities=False, curated_only=False, mechanic_estimates=None,
                    use_team_history=False, cost_limit=None, *, opportunity_limit=5, team_rounds=None):
     days = [(end - timedelta(days=i)).isoformat() for i in reversed(range(7))]
-    history = defaultdict(dict)
-    coverage = defaultdict(set)
-    current = []
+    last_week = (end - timedelta(days=7)).isoformat()
     conn = get_db_connection()
     try:
+        conn.execute('BEGIN')
         tags = saved_mechanics(conn)
         if include_opportunities and use_team_history and team_rounds is None:
             team_rounds = tested_by_mechanic(conn)
-        for row in conn.execute(f'''SELECT snapshot_date, platform, ranking_type, country,
-                game_id, title, genre, icon_url, rank FROM snapshots AS s
-                WHERE snapshot_date BETWEEN ? AND ? AND period_type='daily'
-                AND {chart_usable_sql('s')}
-                AND rank_source IN ('official_chart','external_chart') AND rank BETWEEN 1 AND 50''',
-                (days[0], days[-1])):
-            chart = (row['platform'], row['ranking_type'], row['country'])
-            day = row['snapshot_date']
-            history[chart, row['game_id']][day] = row['rank']
-            coverage[chart, day].add(row['rank'])
-            if day == days[-1]:
-                current.append((chart, dict(row)))
+        current, history, coverage = radar_observations(conn, [last_week, *days])
     finally:
         conn.close()
 
     candidates = []
     markets = defaultdict(set)
-    for chart, game in current:
-        ranks = [history[chart, game['game_id']].get(d) for d in days]
+    for chart, row in current:
+        observed = history[chart, row['game_id']]
+        ranks = [observed.get(d) for d in days]
         gain = ranks[-2] - ranks[-1] if ranks[-2] else None
         entry = gain is None and len(coverage[chart, days[-2]]) == 50
         streak = 0
@@ -62,18 +51,19 @@ def research_picks(end: date, country='', signal='all', limit=6, offset=0, capac
             streak += 1
         if not (entry or streak):
             continue
-        key = (*chart[:2], game['game_id'])
+        key = (*chart[:2], chart[3], row['game_id'])
         if streak:
             markets[key].add(chart[2])
-        game.update(ranks=ranks, gain=gain, entry=entry, streak=streak)
-        candidates.append((key, game))
+        game = dict(row, ranks=ranks, gain=gain, entry=entry, streak=streak, week_rank=observed.get(last_week))
+        game.pop('developer')
+        candidates.append((key, chart, game))
 
     top10 = set(range(1, 11))
     checked_days = {}
     for chart in {chart for chart, _ in current}:
         checked_days[chart] = sum(top10 <= coverage.get((chart, d), set()) for d in days)
     picks = []
-    for key, game in candidates:
+    for key, chart, game in candidates:
         if country and game['country'] != country:
             continue
         rising = sorted(markets[key]) if game['streak'] else []
@@ -93,7 +83,6 @@ def research_picks(end: date, country='', signal='all', limit=6, offset=0, capac
         game.update(labels)
         effort = (estimates or {}).get(f"{game['platform']}:{game['game_id']}")
         opportunity_score, score_breakdown = _opportunity_score(game, rising, capacity, effort)
-        chart = (game['platform'], game['ranking_type'], game['country'])
         picks.append(dict(game, markets=rising, priority=opportunity_score, effort=effort,
                           early=early, gain_2d=gain_2d, top10_days=checked_days[chart],
                           opportunity_score=opportunity_score,
@@ -109,10 +98,13 @@ def research_picks(end: date, country='', signal='all', limit=6, offset=0, capac
         unique.setdefault((game['platform'], game['game_id']), game)
     result = {'days': days, 'total': len(unique), 'games': list(unique.values())[offset:offset+limit]}
     if include_opportunities:
-        radar = opportunity_radar(end, country, unique.values(), capacity, mechanic, curated_only,
+        # Count the whole selected market, including games that did not match the signal filter.
+        scoped = [(chart, row) for chart, row in current if not country or row['country'] == country]
+        design = design_summary(end, scoped, history, tags, curated_only)
+        radar = opportunity_radar(end, design, unique.values(), capacity, mechanic,
                                   mechanic_estimates, team_rounds if use_team_history else None, cost_limit,
                                   limit=opportunity_limit)
-        charts = {chart for chart, _ in current if not country or chart[2] == country}
+        charts = {chart for chart, _ in scoped}
         if charts and not any(coverage.get((chart, days[-2])) for chart in charts):
             radar['missing_previous'] = days[-2]
         result['opportunities'] = radar

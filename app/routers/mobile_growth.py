@@ -40,8 +40,9 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
 # --- Mobile Strategy Lab Endpoints (Creative Spy, CPI Simulator, Blue Ocean) ---
 @router.get("/api/mobile/creatives")
 async def get_creative_archetypes_api(genre: Optional[str] = Query(None), network: Optional[str] = Query(None)):
-    """Returns top winning video ad archetypes and storyboards."""
-    return {"archetypes": creative_spy.get_all_archetypes(genre=genre, network=network)}
+    """Return illustrative concepts and the limits of the available evidence."""
+    return {"archetypes": creative_spy.get_all_archetypes(genre=genre, network=network),
+            "reference_context": creative_spy.get_reference_context()}
 
 @router.post("/api/mobile/creatives/generate")
 async def generate_creative_script_api(request: Request):

@@ -28,7 +28,7 @@ class TrendAnalyzer:
         platform = (rec.get("platform") or "").lower()
         rank = rec.get("rank") or 1
         country = rec.get("country") or "us"
-        ranking_type = (rec.get("ranking_type") or "top_grossing").removeprefix("external_")
+        ranking_type = rec.get("ranking_type") or "top_grossing"
 
         if "pc" in platform:
             rev_info = RevenueEstimator.estimate_pc_revenue(

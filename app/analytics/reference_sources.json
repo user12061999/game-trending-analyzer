@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "sources": [
+    {
+      "id": "tiktok-creative-practices",
+      "title": "Creative best practices for performance ads",
+      "publisher": "TikTok for Business",
+      "url": "https://ads.tiktok.com/resources/help/article/creative-best-practices?lang=en",
+      "reviewed_on": "2026-12-30",
+      "kind": "official_methodology",
+      "tools": ["creative"],
+      "supports": "Tham khảo cấu trúc hook, nội dung chính và CTA; kiểm thử, theo dõi và làm mới creative.",
+      "does_not_support": "Không xác nhận CTR, CVR, CPI, sản lượng view hoặc hiệu quả các kịch bản trong ứng dụng."
+    },
+    {
+      "id": "tiktok-split-testing",
+      "title": "About Split Testing",
+      "publisher": "TikTok for Business",
+      "url": "https://ads.tiktok.com/resources/help/article/split-testing",
+      "reviewed_on": "2026-12-30",
+      "kind": "official_methodology",
+      "tools": ["creative"],
+      "supports": "So sánh hai biến thể quảng cáo bằng nhóm khán giả tách biệt và kiểm soát biến số.",
+      "does_not_support": "Không thay thế báo cáo chiến dịch hoặc chứng minh một archetype luôn thắng."
+    },
+    {
+      "id": "google-play-listing-experiments",
+      "title": "Run A/B tests on your store listing",
+      "publisher": "Google Play Console Help",
+      "url": "https://support.google.com/googleplay/android-developer/answer/12053285?hl=en",
+      "reviewed_on": "2026-12-30",
+      "kind": "official_methodology",
+      "tools": ["creative", "blue_ocean"],
+      "supports": "Đánh giá biến thể trang store theo chỉ số mục tiêu, khoảng tin cậy và mức hiệu ứng tối thiểu.",
+      "does_not_support": "Thử nghiệm trang store không đo trực tiếp hiệu quả video quảng cáo, nhu cầu toàn thị trường hay thị phần đối thủ."
+    },
+    {
+      "id": "apple-peer-benchmarks",
+      "title": "Peer group benchmarks",
+      "publisher": "Apple Developer",
+      "url": "https://developer.apple.com/help/app-store-connect-analytics/benchmarks/peer-group-benchmarks",
+      "reviewed_on": "2026-12-30",
+      "kind": "official_methodology",
+      "tools": ["blue_ocean"],
+      "supports": "Đối chiếu chỉ số với nhóm ứng dụng tương đồng; số tổng hợp chịu giới hạn khả dụng và bảo vệ riêng tư.",
+      "does_not_support": "Không cung cấp doanh thu từng đối thủ hoặc căn cứ để gán ngách ít cạnh tranh và tiềm năng cao."
+    }
+  ]
+}

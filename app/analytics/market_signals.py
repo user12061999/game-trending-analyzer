@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional
 
 from app.database.db import get_db_connection
 from app.database.rank_changes import chart_usable_sql
-from app.services.crawl_coverage import SAMPLE_TYPES, chart_run_status, expected_sources
+from app.services.crawl_coverage import SAMPLE_TYPES, coverage_history, expected_sources, source_coverage
 from app.data_quality import OFFICIAL_RANK_SQL, infer_rank_source
 
 STALE_AFTER_HOURS = 36
@@ -15,119 +15,173 @@ RETIRED_AFTER_DAYS = 7
 
 
 def _source_health(conn, now):
-    """Prefer the final chart result for each day. Older crawls only recorded a log."""
-    def key(row):
+    """Report every configured source and keep recent retired sources as context."""
+    def chart_key(row):
         return row["platform"], row["country"], row["ranking_type"]
 
-    expected = {key(s): s for s in expected_sources()}
-    expected_charts = sum(s["ranking_type"] not in SAMPLE_TYPES for s in expected.values())
-    complete_charts = defaultdict(int)
-    latest, last_success = {}, {}
-    cutoff = (now - timedelta(days=RETIRED_AFTER_DAYS)).isoformat(sep=" ", timespec="seconds")
-    failures = {key(r): r["n"] for r in conn.execute("""
-        SELECT platform,country,ranking_type,COUNT(*) AS n FROM crawl_history
-        WHERE status!='success' AND crawled_at BETWEEN ? AND ? GROUP BY platform,country,ranking_type
-    """, ((now - timedelta(days=7)).isoformat(sep=" ", timespec="seconds"), now.isoformat(sep=" ")))}
+    def source_key(row):
+        return (*chart_key(row), row.get("source_name") or "crawler")
 
-    # A successful request can still have missing ranks. Only use the legacy
-    # success when there is no corresponding crawl result for that day.
-    rows = conn.execute("""
-        SELECT platform,country,ranking_type,snapshot_date,datetime(collected_at) AS attempted_at,
-               status,items_count,error_message,top_n,is_complete,config_hash,rank_source,source_name,id
-        FROM chart_runs WHERE source_name IN ('crawler','android_feed') AND snapshot_date<=? AND collected_at<=?
-        UNION ALL
-        SELECT platform,country,ranking_type,date(crawled_at),crawled_at,status,items_count,
-               error_message,NULL,NULL,NULL,NULL,NULL,id FROM crawl_history AS h
-        WHERE crawled_at<=? AND NOT EXISTS (
-            SELECT 1 FROM chart_runs r WHERE r.platform=h.platform AND r.country=h.country
-            AND r.ranking_type=h.ranking_type AND r.snapshot_date=date(h.crawled_at)
-            AND r.source_name IN ('crawler','android_feed'))
-        ORDER BY attempted_at,id
-    """, (now.date().isoformat(), now.isoformat(timespec="microseconds"), now.isoformat(sep=" ")))
-    for row in rows:
-        k = key(row)
-        if row["top_n"] is None:
-            state = "complete" if row["status"] == "success" else "failed"
-        else:
-            state = chart_run_status(expected.get(k) or dict(row), row)
-            if (k in expected and row["source_name"] == expected[k]["source_name"]
-                    and state == "complete" and row["ranking_type"] not in SAMPLE_TYPES):
-                complete_charts[row["snapshot_date"]] += 1
-        if state == "complete":
-            last_success[k] = row["attempted_at"]
-        latest[k] = row, state
+    expected = {source_key(source): source for source in expected_sources()}
+    by_chart = {chart_key(source): source for source in expected.values()}
+    runs = [dict(row) for row in conn.execute("""
+        SELECT * FROM chart_runs WHERE snapshot_date<=? AND datetime(collected_at)<=datetime(?)
+        ORDER BY datetime(collected_at),id
+    """, (now.date().isoformat(), now.isoformat()))]
+    logs = [dict(row) for row in conn.execute("""
+        SELECT *,date(crawled_at) AS snapshot_date FROM crawl_history
+        WHERE datetime(crawled_at)<=datetime(?) ORDER BY datetime(crawled_at),id
+    """, (now.isoformat(),))]
+    snapshot_days = [dict(row) for row in conn.execute("""
+        SELECT platform,country,ranking_type,MAX(snapshot_date) AS snapshot_date
+        FROM snapshots WHERE period_type='daily' AND snapshot_date<=?
+          AND datetime(snapshot_time)<=datetime(?) GROUP BY platform,country,ranking_type
+    """, (now.date().isoformat(), now.isoformat()))]
+    observed_any = bool(runs or logs or snapshot_days)
+    if not observed_any:
+        observed_any = conn.execute("""SELECT 1 FROM snapshots WHERE snapshot_date<=?
+            AND datetime(snapshot_time)<=datetime(?) LIMIT 1""",
+            (now.date().isoformat(), now.isoformat())).fetchone() is not None
+    events = defaultdict(list)
+    manifested_days = {(source_key(run), run["snapshot_date"]) for run in runs}
+    manifest_providers = defaultdict(set)
+    for run in runs:
+        manifest_providers[(chart_key(run), run["snapshot_date"])].add(run["source_name"])
+        events[source_key(run)].append((run["collected_at"], "run", run))
+    failures = defaultdict(int)
+    for log in logs:
+        spec = by_chart.get(chart_key(log), {})
+        log["source_name"] = spec.get("source_name", "crawler")
+        key = source_key(log)
+        if log["status"] != "success" and datetime.fromisoformat(log["crawled_at"]) >= now - timedelta(days=7):
+            failures[key] += 1
+        # A transport success cannot overwrite a manifest with missing ranks.
+        if log["status"] != "success" or (key, log["snapshot_date"]) not in manifested_days:
+            events[key].append((log["crawled_at"], "log", log))
+
+    observations_cache = {}
+
+    def observations(key, day):
+        cache_key = key[:3], day
+        if cache_key not in observations_cache:
+            observations_cache[cache_key] = [dict(row) for row in conn.execute("""
+                SELECT rank,game_id,rank_source,source_url,snapshot_time FROM snapshots
+                WHERE platform=? AND country=? AND ranking_type=? AND snapshot_date=?
+                  AND period_type='daily' AND datetime(snapshot_time)<=datetime(?)
+            """, (*key[:3], day, now.isoformat()))]
+        return observations_cache[cache_key]
+
+    for snapshot in snapshot_days:
+        spec = by_chart.get(chart_key(snapshot), {})
+        snapshot["source_name"] = spec.get("source_name", "crawler")
+        key = source_key(snapshot)
+        providers = manifest_providers.get((chart_key(snapshot), snapshot["snapshot_date"]), set())
+        if providers and key[3] not in providers:
+            continue  # A manual import does not establish a configured feed run.
+        newest_day = max((event[2]["snapshot_date"] for event in events[key]), default="")
+        if snapshot["snapshot_date"] > newest_day:
+            observed = observations(key, snapshot["snapshot_date"])
+            snapshot["observed_at"] = max(row["snapshot_time"] for row in observed)
+            events[key].append((snapshot["observed_at"], "snapshot", snapshot))
 
     sources = []
-    for k, (row, state) in sorted(latest.items()):
-        if row["attempted_at"] < cutoff and k not in expected:
+    for key in sorted(set(expected) | set(events)):
+        configured = key in expected
+        history = sorted(events[key], key=lambda event: (datetime.fromisoformat(event[0]), event[2].get("id", 0)))
+        platform, country, kind, provider = key
+        observed_top_n = next((event[2]["top_n"] for event in reversed(history) if event[2].get("top_n")),
+                              30 if kind.startswith("search_") else 50)
+        spec = expected.get(key) or {"platform": platform, "country": country, "ranking_type": kind,
+                                    "source_name": provider, "top_n": observed_top_n}
+        rank_source = "external_chart" if kind.startswith("external_") else infer_rank_source(platform, kind)
+        is_sample = kind in SAMPLE_TYPES or rank_source in ("search_results", "activity_sample")
+        last_success, last_data_date, state = None, None, None
+        for attempted_at, event_kind, row in history:
+            observed = observations(key, row["snapshot_date"])
+            result = source_coverage(spec, row if event_kind == "run" else None, observed,
+                                     legacy_log=row if event_kind == "log" else None)
+            # Older discovery samples have no promise of every rank from 1 to N.
+            if event_kind != "run" and is_sample and (observed or (row.get("status") == "success" and row.get("items_count", 0) > 0)):
+                if row.get("status") != "failed":
+                    result = {**result, "status": "complete", "reason": "legacy_sample_observed"}
+            if result["status"] == "complete":
+                last_success, last_data_date = attempted_at, row["snapshot_date"]
+            state = (attempted_at, row, result)
+        if state is None:
+            sources.append({**spec, "rank_source": rank_source, "source_kind": "sample" if is_sample else "ranked_chart",
+                            "configured": configured, "status": "missing", "last_success": None, "last_attempt": None,
+                            "hours_since_success": None, "last_items_count": 0, "last_error": "Nguồn chưa có lần thu thập được ghi nhận",
+                            "coverage_reason": "never_attempted", "last_data_date": None, "failures_7d": 0})
             continue
-        platform, country, kind = k
-        age = (now - datetime.fromisoformat(last_success[k])).total_seconds() / 3600 if k in last_success else None
-        top_n = expected[k]["top_n"] if k in expected else row["top_n"]
-        error = row["error_message"]
-        if state == "failed":
+        attempted_at, row, result = state
+        if not configured and datetime.fromisoformat(attempted_at) < now - timedelta(days=RETIRED_AFTER_DAYS):
+            continue
+        age = (now - datetime.fromisoformat(last_success)).total_seconds() / 3600 if last_success else None
+        coverage_state, reason = result["status"], result.get("reason")
+        error = result.get("error") or row.get("error_message")
+        if coverage_state == "failed":
             status = "failing"
-        elif state in ("partial", "missing"):
-            status = "partial"
-            error = f"Chưa đủ Top {top_n}" if state == "partial" else "Cần thu thập lại theo cấu hình mới"
+        elif reason in ("unverified_completeness", "legacy_log_without_snapshot"):
+            status, error = "unverified", "Có dữ liệu/lần thu thập cũ nhưng chưa có bằng chứng độ đầy đủ của bảng"
+        elif coverage_state == "missing":
+            status = "missing"
+            error = error or ("Cần thu thập lại theo cấu hình mới" if reason == "configuration_changed" else "Chưa có dữ liệu khớp nguồn được cấu hình")
+        elif coverage_state == "partial":
+            status, error = "partial", error or f"Dữ liệu không khớp manifest Top {spec['top_n']}"
         else:
-            status = "stale" if age is None or age > STALE_AFTER_HOURS else "ok"
-        rank_source = row["rank_source"]
-        if not rank_source or rank_source == "unknown":
-            rank_source = "external_chart" if kind.startswith("external_") else infer_rank_source(platform, kind)
-        sources.append({
-            "rank_source": rank_source, "platform": platform, "country": country, "ranking_type": kind,
-            "status": status, "last_success": last_success.get(k), "last_attempt": row["attempted_at"],
-            "hours_since_success": round(age, 1) if age is not None else None,
-            "last_items_count": row["items_count"], "last_error": error,
-            "top_n": top_n, "failures_7d": failures.get(k, 0),
-        })
-    return sources, complete_charts, expected_charts
+            old_day = last_data_date and (now.date() - date.fromisoformat(last_data_date)).days > 1
+            status = "stale" if age is None or age > STALE_AFTER_HOURS or old_day else "ok"
+        sources.append({**spec, "rank_source": rank_source, "source_kind": "sample" if is_sample else "ranked_chart",
+                        "configured": configured, "status": status, "last_success": last_success, "last_attempt": attempted_at,
+                        "hours_since_success": round(age, 1) if age is not None else None,
+                        "last_items_count": row.get("items_count", result.get("items_count", 0)), "last_error": error,
+                        "observed_items_count": result.get("observed_items_count", 0),
+                        "recorded_items_count": result.get("recorded_items_count"),
+                        "last_data_date": last_data_date, "coverage_reason": reason, "failures_7d": failures[key]})
+    return sources, observed_any
 
 
 class MarketSignals:
     # ------------------------------------------------------------------ data health
     @staticmethod
     def get_data_health(now: Optional[datetime] = None) -> Dict[str, Any]:
-        """Per-source crawl freshness, recent failures and snapshot coverage."""
+        """Configured source freshness plus audited daily coverage and legacy gaps."""
         now = now or datetime.now()
         conn = get_db_connection()
         try:
-            sources, complete_charts, expected_charts = _source_health(conn, now)
-            per_day = dict(conn.execute("""
-                SELECT snapshot_date, COUNT(*) FROM snapshots
-                WHERE snapshot_date BETWEEN ? AND ? GROUP BY snapshot_date
-            """, ((now.date() - timedelta(days=29)).isoformat(), now.date().isoformat())))
+            conn.execute("BEGIN")
+            sources, observed_any = _source_health(conn, now)
+            audit = coverage_history(days=30, end_date=now.date(), connection=conn, now=now)
         finally:
             conn.close()
-
-        coverage = []
-        for i in range(29, -1, -1):
-            d = (now.date() - timedelta(days=i)).isoformat()
-            coverage.append({"date": d, "records": per_day.get(d, 0), "complete_charts": complete_charts[d]})
-        days_with_data = sum(1 for c in coverage if c["records"] > 0)
-
+        coverage = audit["daily"]
+        configured = [source for source in sources if source["configured"]]
         counts = defaultdict(int)
-        for s in sources:
-            counts[s["status"]] += 1
-        if not sources:
+        for source in configured:
+            counts[source["status"]] += 1
+        if not observed_any:
             overall = "no_data"
-        elif counts["failing"] or counts["partial"] or counts["stale"]:
-            overall = "degraded" if counts["ok"] else "down"
-        else:
+        elif configured and counts["ok"] == len(configured):
             overall = "healthy"
-
+        else:
+            overall = "degraded" if counts["ok"] else "down"
+        expected_charts = audit["expected_charts"]
         return {
             "overall_status": overall,
             "sources_ok": counts["ok"],
             "sources_stale": counts["stale"],
             "sources_failing": counts["failing"],
             "sources_partial": counts["partial"],
+            "sources_missing": counts["missing"],
+            "sources_unverified": counts["unverified"],
+            "expected_sources": len(configured),
             "expected_charts": expected_charts,
-            "days_with_complete_charts_30d": sum(c["complete_charts"] == expected_charts for c in coverage),
-            "days_with_data_30d": days_with_data,
-            "missing_days_30d": [c["date"] for c in coverage if c["records"] == 0],
+            "expected_samples": audit["expected_samples"],
+            "days_with_complete_charts_30d": sum(expected_charts > 0 and row["complete_charts"] == expected_charts for row in coverage),
+            "days_with_data_30d": sum(row["records"] > 0 for row in coverage),
+            "missing_days_30d": [row["date"] for row in coverage if row["records"] == 0],
             "daily_coverage": coverage,
+            "coverage_audit": audit,
             "sources": sources,
             "generated_at": now.isoformat(timespec="seconds"),
         }

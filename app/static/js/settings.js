@@ -10,7 +10,7 @@ async function loadAlertSettings() {
     document.getElementById('alertEnableDigest').checked = data.enable_daily_digest !== false;
     document.getElementById('alertEnableBreakout').checked = data.enable_breakout_alerts !== false;
     document.getElementById('alertThreshold').value = data.breakout_threshold || 15;
-    document.getElementById('alertCooldownDays').value = data.breakout_cooldown_days || 3;
+    document.getElementById('alertCooldownDays').value = data.breakout_cooldown_days ?? 3;
     document.getElementById('alertEnableSustained').checked = data.enable_sustained_alerts !== false;
     document.getElementById('alertSustainedGain').value = data.sustained_min_gain || 10;
     document.getElementById('alertSustainedWindow').value = data.sustained_window_days || 7;
@@ -20,6 +20,7 @@ async function loadAlertSettings() {
     document.getElementById('alertAsoThreshold').value = data.aso_rank_threshold || 3;
     document.getElementById('alertEnableWeekly').checked = data.enable_weekly_digest !== false;
     document.getElementById('alertWeeklyDay').value = String(data.weekly_digest_weekday ?? 0);
+    resetAlertTuning();
     loadAlertHistory();
 
     const aiRes = await fetch('/api/ai/config');
@@ -79,7 +80,7 @@ async function saveAlertSettings() {
     enable_daily_digest: document.getElementById('alertEnableDigest').checked,
     enable_breakout_alerts: document.getElementById('alertEnableBreakout').checked,
     breakout_threshold: parseInt(document.getElementById('alertThreshold').value) || 15,
-    breakout_cooldown_days: parseInt(document.getElementById('alertCooldownDays').value) || 3,
+    breakout_cooldown_days: Number(document.getElementById('alertCooldownDays').value || 3),
     enable_sustained_alerts: document.getElementById('alertEnableSustained').checked,
     sustained_min_gain: parseInt(document.getElementById('alertSustainedGain').value) || 10,
     sustained_window_days: parseInt(document.getElementById('alertSustainedWindow').value) || 7,
@@ -97,6 +98,8 @@ async function saveAlertSettings() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
+    if (!res.ok) throw new Error('Không lưu được cấu hình cảnh báo.');
+    resetAlertTuning();
     showToast('Đã lưu cấu hình Bot & Cảnh báo thành công!');
   } catch (err) {
     showToast('Lỗi khi lưu cấu hình.');

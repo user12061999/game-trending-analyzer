@@ -54,8 +54,10 @@
       </div>
       <p class="text-slate-400">URL hỗ trợ {country}, {ranking_type}, {date}. Các cột CSV giống file mẫu bên dưới. API trả JSON cần được chuyển sang định dạng này trước khi kết nối.</p>
       <div class="flex flex-wrap gap-4"><label><input name="top_free" type="checkbox" checked> Top Free</label><label><input name="top_grossing" type="checkbox" checked> Top Grossing</label><label><input name="verified" type="checkbox"> Tôi xác nhận nguồn cung cấp BXH theo quốc gia</label><label><input name="enabled" type="checkbox"> Bật crawl tự động</label><label><input name="clear_token" type="checkbox"> Xóa token đã lưu</label></div>
-      <div class="flex flex-wrap gap-2"><button class="bg-indigo-600 rounded-lg px-3 py-2">Lưu kết nối nguồn</button><button type="button" onclick="retryAndroidSource()" class="bg-emerald-600 rounded-lg px-3 py-2">Crawl các bảng Android còn thiếu</button></div>
+      <div class="flex flex-wrap gap-2"><button id="androidSourceTest" type="button" onclick="testAndroidSource()" class="bg-slate-700 disabled:opacity-40 rounded-lg px-3 py-2">Kiểm tra kết nối</button><button class="bg-indigo-600 rounded-lg px-3 py-2">Lưu kết nối nguồn</button><button type="button" onclick="retryAndroidSource()" class="bg-emerald-600 rounded-lg px-3 py-2">Crawl các bảng Android còn thiếu</button></div>
       <p id="androidSourceStatus" class="text-amber-300" role="status"></p>
+      <p class="text-slate-400">Kiểm tra kết nối dùng cấu hình đang nhập (kể cả khi crawl đang tắt), kiểm tra đúng ngày hôm nay, thị trường, loại bảng và đủ Top N. Kết quả không lưu token/cấu hình/BXH, không tự bật crawl và chưa xác minh độc lập nguồn gốc hoặc độ chính xác thứ hạng.</p>
+      <pre id="androidSourceCheck" class="whitespace-pre-wrap bg-slate-950 p-3 rounded-lg max-h-80 overflow-auto" role="status">Chưa chạy kiểm tra kết nối.</pre>
     </form>
     <div class="glass-card p-4 rounded-xl space-y-3 text-xs">
       <h3 class="font-bold text-sm">Nhập BXH Android từ nguồn của bạn</h3>

@@ -19,7 +19,7 @@ router = APIRouter(prefix='/api/intelligence/ideas')
 
 
 class SaveIdea(BaseModel):
-    target_date: date
+    target_date: date = Field(ge=date(1, 1, 8))
     country: str = Field(default='', max_length=6)
     signal: ResearchSignal = 'all'
     curated_only: bool = False
@@ -182,7 +182,8 @@ def _snapshot(payload):
     if not card or card != payload.displayed:
         raise HTTPException(409, 'Dữ liệu Radar đã thay đổi. Tải lại bảng trước khi lưu ý tưởng.')
     # Retain evidence for the selected experiment, never the browser's full plan.
-    fields = ('game_id', 'title', 'platform', 'country', 'ranking_type', 'rank', 'gain', 'entry', 'origin', 'basis')
+    fields = ('game_id', 'title', 'platform', 'country', 'ranking_type', 'rank', 'gain', 'entry',
+              'ranks', 'week_rank', 'streak', 'markets', 'mechanics', 'origin', 'basis', 'evidence')
     refs = [{k: game[k] for k in fields} for game in card['references']]
     return dict(card, references=refs, capacity=plan.capacity, total=radar['total'], labeled=radar['labeled'])
 

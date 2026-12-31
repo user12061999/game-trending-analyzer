@@ -216,8 +216,8 @@ function switchCategory(catKey, targetTabId = null) {
 // Tabs whose numbers are NOT live market data. A banner is shown at the top of each so
 // hard-coded benchmarks / templates are never mistaken for measured data.
 const DATA_NOTES = {
-  creatives:    ['static', 'Thư viện kịch bản tham khảo. CTR / CVR / CPI chưa có dữ liệu chiến dịch xác minh nên hiển thị N/A; nguồn và ngày kiểm chứng chưa được ghi.'],
-  blueocean:    ['static', 'Thư viện giả thuyết thiết kế, chưa có nguồn/ngày kiểm chứng. Điểm cạnh tranh, CPI và tiềm năng doanh thu chưa có căn cứ đã được ẩn.'],
+  creatives:    ['static', 'Kịch bản tham khảo chưa đo hiệu quả. Tài liệu phương pháp có nguồn và ngày đối chiếu bên dưới; CTR / CVR / CPI cần dữ liệu chiến dịch riêng.'],
+  blueocean:    ['static', 'Giả thuyết thiết kế chưa kiểm chứng. Nguồn phương pháp chưa chứng minh cơ hội kinh doanh; chỉ số cạnh tranh, CPI và doanh thu hiện chưa có dữ liệu.'],
   liveopsradar: ['model', 'Mẫu lập kế hoạch và hệ số tăng doanh thu là giả định. Không tự tạo ngày cập nhật của đối thủ; lưu sự kiện có nguồn ở Nghiên cứu đa thị trường.'],
   asolab:       ['static', 'Các kiểu ảnh store và điểm "clickability" là benchmark viết sẵn, không đo từ A/B test thật.'],
   c10nscan:     ['static', 'Quy định & lưu ý văn hóa là ghi chú biên soạn sẵn, có thể đã cũ. Luôn kiểm tra lại với văn bản pháp lý / guideline hiện hành.'],

@@ -1,0 +1,49 @@
+{
+  "packages": [
+    {
+      "name": "tailwindcss",
+      "version": "3.4.17",
+      "license": "MIT",
+      "files": [
+        {
+          "path": "tailwind.min.css",
+          "sha256": "7a716caad730e7af331e67ae03c5885f8bafe7dcc427f12d8f85b2d293b0c7bb"
+        },
+        {
+          "path": "tailwindcss-LICENSE",
+          "sha256": "60e0b68c0f35c078eef3a5d29419d0b03ff84ec1df9c3f9d6e39a519a5ae7985"
+        }
+      ]
+    },
+    {
+      "name": "chart.js",
+      "version": "4.6.1",
+      "license": "MIT",
+      "files": [
+        {
+          "path": "chart.umd.min.js",
+          "sha256": "87364cc2b2a76a6684929e7d6b80b18a897794db38400caff1fcf1791c6925d2"
+        },
+        {
+          "path": "chart.js-LICENSE.md",
+          "sha256": "41a84aa2caba645f966a18d9c2056b73e6d3a81d80bc0046bc0011a2634d4cce"
+        }
+      ]
+    },
+    {
+      "name": "lucide",
+      "version": "1.77.0",
+      "license": "ISC",
+      "files": [
+        {
+          "path": "lucide.min.js",
+          "sha256": "ba7d3dceda7534309da9eb5e48ec0b2434b4374431bca9772873e76184f8bf7f"
+        },
+        {
+          "path": "lucide-LICENSE",
+          "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57"
+        }
+      ]
+    }
+  ]
+}

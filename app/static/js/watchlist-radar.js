@@ -145,7 +145,7 @@ async function loadRadarUpcoming() {
           <div>
             <!-- Card Header Banner & Overlays -->
             <div class="relative h-32 bg-slate-800 overflow-hidden">
-              <img src="${escHtml(g.banner_url || g.icon_url)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" onerror="this.src='https://images.unsplash.com/photo-1542751371-adc38448a05e?w=800&auto=format&fit=crop&q=80'">
+              <img src="${escHtml(g.banner_url || g.icon_url)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" onerror="this.onerror=null;this.src='/static/radar.svg'">
               <div class="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/40 to-transparent"></div>
               
               <!-- Badges on Banner -->
@@ -172,7 +172,7 @@ async function loadRadarUpcoming() {
             <!-- Card Content -->
             <div class="p-4 space-y-3">
               <div class="flex items-start gap-3">
-                <img src="${escHtml(g.icon_url)}" class="w-12 h-12 rounded-xl object-cover bg-slate-800 border border-slate-700 shadow shrink-0 -mt-7 relative z-10" onerror="this.src='https://placehold.co/48x48/1e293b/white?text=Game'">
+                <img src="${escHtml(g.icon_url)}" class="w-12 h-12 rounded-xl object-cover bg-slate-800 border border-slate-700 shadow shrink-0 -mt-7 relative z-10" onerror="this.onerror=null;this.src='/static/radar.svg'">
                 <div class="min-w-0 flex-1">
                   <h3 class="text-sm font-bold text-white group-hover:text-rose-400 transition-colors truncate" title="${escHtml(g.title)}">
                     ${escHtml(g.title)}
@@ -244,7 +244,7 @@ async function openRadarModal(gameId) {
 
     currentActiveRadarGame = game;
 
-    document.getElementById('radarModalIcon').src = game.icon_url || 'https://placehold.co/64x64/1e293b/white?text=Game';
+    document.getElementById('radarModalIcon').src = game.icon_url || '/static/radar.svg';
     document.getElementById('radarModalTitle').innerText = game.title;
     document.getElementById('radarModalDevPub').innerText = `NPH: ${game.publisher || '--'} | Studio phát triển: ${game.developer || '--'}`;
     document.getElementById('radarModalGenre').innerText = game.genre || '--';
@@ -423,7 +423,7 @@ async function loadWatchlist() {
         <tr class="hover:bg-slate-900/60 transition-colors">
           <td class="py-3 px-4">
             <div class="flex items-center gap-3 cursor-pointer group" onclick="${gameModalAction(g)}">
-              <img src="${g.icon_url}" class="w-10 h-10 rounded-xl object-cover bg-slate-800 group-hover:scale-105 transition-transform" onerror="this.src='https://placehold.co/40x40/1e293b/white?text=Game'">
+              <img src="${g.icon_url}" class="w-10 h-10 rounded-xl object-cover bg-slate-800 group-hover:scale-105 transition-transform" onerror="this.onerror=null;this.src='/static/radar.svg'">
               <div>
                 <span class="font-semibold text-white group-hover:text-indigo-400 transition-colors">${g.title}</span>
                 <p class="text-[10px] text-slate-400">${g.developer || ''}</p>

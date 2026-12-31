@@ -3,6 +3,8 @@ let overviewRequestId = 0;
 let pcRequestId = 0;
 let mobileRequestId = 0;
 let reportRequestId = 0;
+let currentWeeklyReport = null;
+let weeklyPdfRequestId = 0;
 // Toggle Export Menu
 function toggleExportMenu() {
   const menu = document.getElementById('exportMenu');
@@ -80,86 +82,6 @@ capacityInput.onchange = () => {
   savePrototypePlan();
 };
 
-function renderOpportunities(data, focusMechanic, scope) {
-  const list = document.getElementById('opportunityList');
-  const previous = new Map(Array.from(list.children, row => [row.dataset.mechanic, row]));
-  list.replaceChildren();
-  document.getElementById('opportunityStatus').textContent = data.items.length
-    ? `${data.date} · Hiển thị ${data.items.length}/${data.eligible} nhóm · ${data.capacity} ngày công mỗi prototype. ${data.curated_only ? 'Chỉ dùng nhãn đã duyệt.' : 'Có thể gồm nhãn suy đoán.'} Dùng được nhãn của ${data.labeled}/${data.total} game Top 50, trong đó ${data.curated} đã duyệt.`
-    : data.missing_previous ? `${data.date} · Thiếu bảng ngày ${data.missing_previous} để đo biến động. Hãy chọn ngày có dữ liệu liền trước.`
-    : data.curated_only ? 'Chưa có game vừa khớp bộ lọc vừa có nhãn đã duyệt.'
-      : `${data.date} · Chưa có game vừa khớp bộ lọc vừa có cơ chế đã nhận diện.`;
-  const focusIndex = data.items.findIndex(item => item.mechanic === focusMechanic);
-  if (focusMechanic && focusIndex < 0) showToast('Nhóm đã rời Top 5. Chọn cơ chế trong bộ lọc để xem lại.');
-  data.items.forEach((item, index) => {
-    const lead = item.references[0];
-    const parts = item.score_breakdown;
-    const row = document.createElement('details');
-    row.dataset.mechanic = item.mechanic;
-    const old = previous.get(item.mechanic);
-    row.className = 'rounded-lg bg-slate-900 p-3 space-y-3';
-    row.open = old ? old.open : index === Math.max(0, focusIndex);
-    const team = item.team;
-    const movement = team && team.base_rank !== team.rank ? ` · Hạng ${team.base_rank} → ${team.rank}` : '';
-    const original = team && item.priority_score !== item.score ? ` · Gốc ${item.score}` : '';
-    const fit = item.effort_source === 'default' ? 'Chưa ước tính · tạm dùng 12/25 điểm'
-      : item.effort_source === 'lead' ? `Theo ${lead.title} · ${item.effort} ngày công`
-      : `${item.effort}/${data.capacity} ngày công`;
-    const criteria = [['Đà tăng', parts.momentum, 35], ['Mật độ', parts.competition, 15],
-      ['Độ tin cậy', parts.evidence, 25], ['Khả thi Unity', parts.prototype_fit, 25]];
-    row.innerHTML = `<summary class="cursor-pointer leading-6"><b class="text-teal-300">${index+1}. ${escHtml(item.mechanic)}</b>
-        <b class="ml-2 text-white tabular-nums">${item.priority_score ?? item.score}/100${item.effort == null ? ' tạm tính' : ''}</b>${original}${movement}
-        <span class="ml-2 text-amber-200">${escHtml(item.decision)}</span> · ${item.candidates} game khớp bộ lọc</summary>
-      ${prototypePerformance.teamSummary(item)}
-      <dl class="grid grid-cols-2 sm:grid-cols-4 gap-2">${criteria.map(([label, value, max]) =>
-        `<div class="rounded-lg bg-slate-950/60 px-3 py-2"><dt class="text-slate-400">${label}</dt><dd class="text-base font-bold text-white tabular-nums">${value}<span class="text-xs text-slate-400">/${max}</span></dd></div>`).join('')}</dl>
-      <div class="space-y-1">
-        <p>${item.compared ? `${item.rising}/${item.compared} game tăng so với hôm trước` : 'Thiếu mốc hôm trước'} · ${item.week_compared ? `${item.week_rising}/${item.week_compared} tăng so với 7 ngày trước` : 'Thiếu mốc 7 ngày trước'}.</p>
-        <p>${item.count} game trong nhóm (${item.share}% mẫu) · ${item.studios} studio có tên · ${item.curated} nhãn đã duyệt. ${item.density_limited ? '<span class="text-amber-200">Mẫu hạn chế, điểm mật độ tối đa 7/15.</span>' : ''}</p>
-        <p>Trong 7 ngày, các game khớp bộ lọc có ${item.observed_ranks}/${item.possible_ranks} lượt ghi nhận hạng Top 50.</p>
-      </div>
-      <p class="text-teal-200">${escHtml(item.next_step)}</p>
-      <div class="border-t border-slate-700 pt-2 space-y-1">
-        <p class="text-white"><b>Thử nghiệm</b> · ${escHtml(item.experiment)}</p>
-        <p><b>Unity</b> · ${escHtml(item.loop)}. ${escHtml(item.scope)}</p>
-        <p><b>Chỉ số chơi thử</b> · ${escHtml(item.metric)}</p>
-      </div>
-      <form class="flex flex-wrap items-center gap-2">
-        <label>Ước tính riêng cho ${escHtml(item.mechanic)} (ngày công)
-          <input type="number" min="1" max="3650" placeholder="–" value="${item.effort_source === 'mechanic' ? item.effort : ''}" class="w-20 rounded-lg bg-slate-800 p-2 text-white">
-        </label>
-        <button class="rounded-lg bg-teal-800 px-3 py-2 text-white">Lưu</button>
-        <span class="text-slate-400">${escHtml(fit)}</span>
-      </form>
-      <h4 class="font-semibold text-slate-200">Game tham khảo · Mở hồ sơ để kiểm tra nhãn</h4>`;
-    bindEffortForm(row.querySelector('form'), prototypePlan.mechanic_estimates, item.mechanic);
-    if (old) row.querySelector('input').value = old.querySelector('input').value;
-    for (const game of item.references) {
-      const p = document.createElement('p');
-      const link = designSource(game);
-      if (game.entry) link.textContent = link.textContent.replace('thiếu hạng hôm trước', 'vào Top 50');
-      p.append(link, ` · ${game.basis}`);
-      row.append(p);
-    }
-    const ai = document.createElement('button');
-    ai.className = 'rounded-lg bg-cyan-900 text-white px-3 py-2';
-    ai.textContent = 'Mở phân tích DeepSeek cho game dẫn đầu';
-    ai.onclick = async () => {
-      await openGameModal(lead.game_id, lead);
-      if (currentActiveModalGame?.game_id !== lead.game_id) return;
-      const topic = document.getElementById('deepseekTopic');
-      topic.value = 'unity_opportunity';
-      topic.scrollIntoView({block:'center'});
-      topic.focus({preventScroll:true});
-    };
-    const actions = document.createElement('div');
-    actions.className = 'flex flex-wrap gap-2';
-    actions.append(prototypeIdeas.saveButton(item, scope), ai);
-    row.append(actions);
-    list.append(row);
-  });
-}
-
 function radarFilters() {
   return new URLSearchParams({target_date: document.getElementById('targetDate').value,
     mechanic: document.getElementById('pickMechanic').value,
@@ -182,10 +104,13 @@ async function loadResearchPicks(offset = 0, focusMechanic = '', radarOnly = fal
     status.textContent = 'Đang đối chiếu bảng xếp hạng…';
   }
   const params = radarFilters();
+  const requestedFilters = params.toString();
   params.set('limit', 3);
   params.set('offset', offset);
   if (!offset) {
     params.set('include_opportunities', 'true');
+    setRadarDownload();
+    document.getElementById('opportunityList').inert = true;
     if (!radarOnly) document.getElementById('opportunityList').replaceChildren();
     document.getElementById('opportunityStatus').textContent = 'Đang tổng hợp tín hiệu…';
   }
@@ -195,11 +120,14 @@ async function loadResearchPicks(offset = 0, focusMechanic = '', radarOnly = fal
       method: 'POST', headers: {'Content-Type': 'application/json'}, body
     });
     if (!res.ok) throw new Error(res.status);
-    const {games, total, days, opportunities} = await res.json();
-    if (opportunities && radarId === opportunityRequest) renderOpportunities(opportunities, focusMechanic, {
-      target_date: opportunities.date, country: params.get('country'), signal: params.get('signal'),
-      curated_only: opportunities.curated_only, single_mechanic: !!params.get('mechanic'), plan: JSON.parse(body)
-    });
+    const {games, total, days, opportunities, radar_brief} = await res.json();
+    if (opportunities && radarId === opportunityRequest) {
+      renderOpportunities(opportunities, focusMechanic, {
+        target_date: opportunities.date, country: params.get('country'), signal: params.get('signal'),
+        curated_only: opportunities.curated_only, single_mechanic: !!params.get('mechanic'), plan: JSON.parse(body)
+      });
+      setRadarDownload(opportunities.date, radar_brief, requestedFilters);
+    }
     if (id !== pickRequest) return;
     prev.disabled = offset === 0;
     next.disabled = offset + games.length >= total;
@@ -249,6 +177,7 @@ async function loadResearchPicks(offset = 0, focusMechanic = '', radarOnly = fal
   } catch (error) {
     if (id === pickRequest) status.textContent = 'Không tải được danh sách. Hãy thử chọn lại ngày hoặc bộ lọc.';
     if (radarId === opportunityRequest) {
+      setRadarDownload();
       document.getElementById('opportunityList').replaceChildren();
       document.getElementById('opportunityStatus').textContent = 'Không tải được Radar. Hãy thử chọn lại ngày hoặc bộ lọc.';
     }
@@ -317,7 +246,7 @@ async function loadOverview() {
         return `
           <div onclick="${gameModalAction(g)}" class="glass-card p-4 rounded-xl flex items-center justify-between border border-slate-800 hover:border-indigo-500 cursor-pointer transition-all hover:scale-[1.01]">
             <div class="flex items-center gap-3">
-              <img src="${g.icon_url || 'https://placehold.co/80x80/1e293b/white?text=Game'}" class="w-12 h-12 rounded-lg object-cover bg-slate-800" onerror="this.src='https://placehold.co/80x80/1e293b/white?text=Game'">
+              <img src="${g.icon_url || '/static/radar.svg'}" class="w-12 h-12 rounded-lg object-cover bg-slate-800" onerror="this.onerror=null;this.src='/static/radar.svg'">
               <div>
                 <h4 class="font-bold text-white text-sm line-clamp-1 hover:text-indigo-400">${g.title}</h4>
                 <p class="text-xs text-slate-400 line-clamp-1">${g.developer || g.genre || ''}</p>
@@ -346,7 +275,7 @@ async function loadOverview() {
         <div onclick="${gameModalAction(g)}" class="flex items-center justify-between p-2 rounded-lg bg-slate-900/60 hover:bg-slate-900 cursor-pointer transition-colors">
           <div class="flex items-center gap-2.5">
             <span class="text-xs font-bold text-indigo-400 w-5">#${g.rank}</span>
-            <img src="${g.icon_url}" class="w-8 h-8 rounded object-cover bg-slate-800" onerror="this.src='https://placehold.co/40x40/1e293b/white?text=PC'">
+            <img src="${g.icon_url}" class="w-8 h-8 rounded object-cover bg-slate-800" onerror="this.onerror=null;this.src='/static/radar.svg'">
             <div class="max-w-[150px]">
               <p class="font-medium text-white text-xs truncate hover:text-indigo-400">${g.title}</p>
               <p class="text-[10px] text-emerald-400 truncate font-semibold">${g.estimated_revenue_daily_formatted || 'N/A'}/ngày</p>
@@ -365,7 +294,7 @@ async function loadOverview() {
         <div onclick="${gameModalAction(g)}" class="flex items-center justify-between p-2 rounded-lg bg-slate-900/60 hover:bg-slate-900 cursor-pointer transition-colors">
           <div class="flex items-center gap-2.5">
             <span class="text-xs font-bold text-emerald-400 w-5">#${g.rank}</span>
-            <img src="${g.icon_url}" class="w-8 h-8 rounded-lg object-cover bg-slate-800" onerror="this.src='https://placehold.co/40x40/1e293b/white?text=App'">
+            <img src="${g.icon_url}" class="w-8 h-8 rounded-lg object-cover bg-slate-800" onerror="this.onerror=null;this.src='/static/radar.svg'">
             <div class="max-w-[150px]">
               <p class="font-medium text-white text-xs truncate hover:text-emerald-400">${g.title}</p>
               <p class="text-[10px] text-emerald-400 truncate font-semibold">${g.estimated_revenue_daily_formatted || 'N/A'}/ngày</p>
@@ -472,7 +401,7 @@ async function loadPCRankings() {
           <td class="py-3 px-4 font-bold text-indigo-400">#${g.rank}</td>
           <td class="py-3 px-4">
             <div class="flex items-center gap-3 cursor-pointer group" onclick="${gameModalAction(g)}">
-              <img src="${g.icon_url}" class="w-14 h-8 rounded object-cover bg-slate-800 group-hover:scale-105 transition-transform" onerror="this.src='https://placehold.co/80x40/1e293b/white?text=PC'">
+              <img src="${g.icon_url}" class="w-14 h-8 rounded object-cover bg-slate-800 group-hover:scale-105 transition-transform" onerror="this.onerror=null;this.src='/static/radar.svg'">
               <div>
                 <span class="font-semibold text-white group-hover:text-indigo-400 transition-colors">${g.title}</span>
                 <p class="text-[10px] text-slate-400">${g.developer || ''}</p>
@@ -551,7 +480,7 @@ async function loadMobileRankings() {
           <td class="py-3 px-4 font-bold text-emerald-400">#${g.rank}</td>
           <td class="py-3 px-4">
             <div class="flex items-center gap-3 cursor-pointer group" onclick="${gameModalAction(g)}">
-              <img src="${g.icon_url}" class="w-10 h-10 rounded-xl object-cover bg-slate-800 group-hover:scale-105 transition-transform" onerror="this.src='https://placehold.co/40x40/1e293b/white?text=App'">
+              <img src="${g.icon_url}" class="w-10 h-10 rounded-xl object-cover bg-slate-800 group-hover:scale-105 transition-transform" onerror="this.onerror=null;this.src='/static/radar.svg'">
               <div>
                 <span class="font-semibold text-white group-hover:text-emerald-400 transition-colors line-clamp-1">${escHtml(g.title)}</span>
                 <p class="text-[10px] text-slate-400 line-clamp-1">${escHtml(g.developer || '')}</p>
@@ -614,7 +543,7 @@ async function loadBreakoutRadar() {
       html += risers.map(g => `
         <div onclick="${gameModalAction(g)}" class="glass-card p-4 rounded-xl border border-emerald-500/30 flex items-center justify-between cursor-pointer hover:border-emerald-400 transition-all">
           <div class="flex items-center gap-3">
-            <img src="${g.icon_url}" class="w-12 h-12 rounded-xl object-cover bg-slate-800" onerror="this.src='https://placehold.co/48x48/1e293b/white?text=Game'">
+            <img src="${g.icon_url}" class="w-12 h-12 rounded-xl object-cover bg-slate-800" onerror="this.onerror=null;this.src='/static/radar.svg'">
             <div>
               <span class="inline-block text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold mb-1">🔥 TĂNG VỌT</span>
               <h4 class="font-bold text-white text-sm line-clamp-1 hover:text-emerald-300">${g.title}</h4>
@@ -633,7 +562,7 @@ async function loadBreakoutRadar() {
       html += newEntries.map(g => `
         <div onclick="${gameModalAction(g)}" class="glass-card p-4 rounded-xl border border-indigo-500/30 flex items-center justify-between cursor-pointer hover:border-indigo-400 transition-all">
           <div class="flex items-center gap-3">
-            <img src="${g.icon_url}" class="w-12 h-12 rounded-xl object-cover bg-slate-800" onerror="this.src='https://placehold.co/48x48/1e293b/white?text=Game'">
+            <img src="${g.icon_url}" class="w-12 h-12 rounded-xl object-cover bg-slate-800" onerror="this.onerror=null;this.src='/static/radar.svg'">
             <div>
               <span class="inline-block text-[10px] px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 font-bold mb-1">✨ MỚI GHI NHẬN</span>
               <h4 class="font-bold text-white text-sm line-clamp-1 hover:text-indigo-300">${g.title}</h4>
@@ -669,9 +598,14 @@ async function loadMarketReport() {
   const prototypes = period === 'prototypes';
   const copy = document.getElementById('copyReport');
   const download = document.getElementById('downloadPrototypeWeek');
+  const pdf = document.getElementById('downloadWeeklyPdf');
+  currentWeeklyReport = null;
+  ++weeklyPdfRequestId;
   currentRawReport = '';
-  copy.disabled = download.disabled = true;
+  copy.disabled = download.disabled = pdf.disabled = true;
   download.hidden = !prototypes;
+  pdf.hidden = period !== 'weekly';
+  pdf.textContent = 'Tải PDF tuần';
   document.getElementById('reportExcel').classList.toggle('hidden', prototypes);
   document.getElementById('reportDescription').textContent = prototypes
     ? '7 ngày tính đến ngày đã chọn · Dùng bộ lọc và ngân sách hiện tại của Radar'
@@ -689,6 +623,10 @@ async function loadMarketReport() {
     if (requestId !== reportRequestId) return;
     currentRawReport = data.markdown;
     copy.disabled = !currentRawReport;
+    if (period === 'weekly' && /^\d{4}-\d{2}-\d{2}$/.test(data.target_date || '')) {
+      currentWeeklyReport = {requestId, targetDate: data.target_date, selectedDate: date};
+      pdf.disabled = false;
+    }
     if (prototypes) {
       prototypeWeek.render(container, data);
       download.disabled = false;
@@ -709,8 +647,50 @@ async function loadMarketReport() {
   } catch (err) {
     if (requestId !== reportRequestId) return;
     currentRawReport = '';
-    copy.disabled = download.disabled = true;
+    copy.disabled = download.disabled = pdf.disabled = true;
+    currentWeeklyReport = null;
     container.textContent = 'Không tạo được báo cáo. Kiểm tra ngày đã chọn và thử lại.';
+  }
+}
+
+async function downloadWeeklyReportPdf() {
+  const button = document.getElementById('downloadWeeklyPdf');
+  const report = currentWeeklyReport;
+  const isCurrent = () => report && report === currentWeeklyReport
+    && report.requestId === reportRequestId
+    && document.getElementById('reportPeriod').value === 'weekly'
+    && document.getElementById('targetDate').value === report.selectedDate;
+  if (button.disabled || !isCurrent()) return;
+  const requestId = ++weeklyPdfRequestId;
+  button.disabled = true;
+  button.textContent = 'Đang tạo PDF…';
+  try {
+    const response = await fetch(`/api/report/weekly.pdf?target_date=${encodeURIComponent(report.targetDate)}`);
+    if (requestId !== weeklyPdfRequestId || !isCurrent()) return;
+    const contentType = (response.headers.get('Content-Type') || '').split(';', 1)[0].trim().toLowerCase();
+    if (!response.ok || contentType !== 'application/pdf') throw new Error('Invalid PDF response');
+    const blob = await response.blob();
+    if (requestId !== weeklyPdfRequestId || !isCurrent()) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    try {
+      link.href = url;
+      link.download = `game_market_weekly_${report.targetDate}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+    } finally {
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  } catch {
+    if (requestId === weeklyPdfRequestId && isCurrent()) {
+      showToast('Không tải được PDF tuần. Kiểm tra ngày đã chọn và thử lại.');
+    }
+  } finally {
+    if (requestId === weeklyPdfRequestId) {
+      button.textContent = 'Tải PDF tuần';
+      button.disabled = !isCurrent();
+    }
   }
 }
 

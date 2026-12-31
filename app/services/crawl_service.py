@@ -189,11 +189,12 @@ class CrawlService:
             replace_existing=True,
             misfire_grace_time=3600,
             coalesce=True,
+            max_instances=1,
         )
         self.scheduler.add_job(
             lambda: self.run_crawl(reason="source-retry", skip_if_done_today=True),
             "interval", hours=1, id="source_retry_job", replace_existing=True,
-            coalesce=True, max_instances=1,
+            coalesce=True, max_instances=1, misfire_grace_time=3600,
         )
         self.scheduler.add_job(
             digest_job, "cron", hour=8, minute=0, id="daily_digest_job",
@@ -201,11 +202,17 @@ class CrawlService:
         )
         self.scheduler.start()
 
-    def next_scheduled_run(self) -> Optional[str]:
-        job = self.scheduler.get_job("daily_crawl_job") if self.scheduler.running else None
+    def _next_run(self, job_id: str) -> Optional[str]:
+        job = self.scheduler.get_job(job_id) if self.scheduler.running else None
         if job and job.next_run_time:
             return job.next_run_time.isoformat(timespec="seconds")
         return None
+
+    def next_scheduled_run(self) -> Optional[str]:
+        return self._next_run('daily_crawl_job')
+
+    def next_retry_run(self) -> Optional[str]:
+        return self._next_run('source_retry_job')
 
     def shutdown(self) -> None:
         if self.scheduler.running:

@@ -1,0 +1,2 @@
+# Keep vendor checksums stable on Windows and Linux checkouts.
+app/static/vendor/** -text

@@ -5,36 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Game Trend Radar - Phân Tích Thị Trường Game Mobile & PC</title>
   <link rel="icon" type="image/svg+xml" href="/static/radar.svg">
-  <!-- Tailwind CSS -->
-  <!-- Pinned CDN versions. Tailwind's CDN sends no CORS headers, so it cannot use SRI. -->
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          colors: {
-            brand: {
-              50: '#eef2ff',
-              500: '#6366f1',
-              600: '#4f46e5',
-              700: '#4338ca',
-            },
-            dark: {
-              800: '#1e293b',
-              900: '#0f172a',
-              950: '#020617',
-            }
-          }
-        }
-      }
-    }
-  </script>
-  <!-- Chart.js -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0" crossorigin="anonymous"></script>
-  <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@1.77.0/dist/umd/lucide.min.js" integrity="sha384-fwFZu/W4jQGjDm7nioPLVWVdT/j9eDRcHN7Otg9U/hRD60LEhWduz/qvBAT1A/Q2" crossorigin="anonymous"></script>
-  <link rel="stylesheet" href="/static/css/app.css">
+  <!-- Built locally; versions, licenses and checksums are in vendor/manifest.json. -->
+  <link rel="stylesheet" href="/static/vendor/tailwind.min.css">
+  <script src="/static/vendor/chart.umd.min.js"></script>
+  <script src="/static/vendor/lucide.min.js"></script>
+  <link rel="stylesheet" href="/static/css/app.css?v=20261231">
 </head>
 <body class="bg-dark-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
 
@@ -202,10 +177,11 @@
           <span class="text-slate-400">2 người × 3 ngày = 6 ngày công · Lưu trên trình duyệt này</span>
         </div>
         <div class="flex items-center gap-2 text-xs text-slate-400">
-          <div id="opportunityRadar" class="w-full rounded-xl border border-teal-800/60 bg-slate-950/60 p-4 space-y-3">
+          <div id="opportunityRadar" class="w-full min-w-0 rounded-xl border border-teal-800/60 bg-slate-950/60 p-3 sm:p-4 space-y-3">
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <h3 class="text-base font-bold text-white">Game Opportunity Radar · Ý tưởng cho đội Unity</h3>
               <div class="flex flex-wrap gap-2">
+                <button type="button" id="downloadRadarBrief" disabled class="rounded-lg bg-teal-700 hover:bg-teal-600 text-white px-3 py-2 disabled:opacity-50">Tải Radar ngày (.txt)</button>
                 <button id="openPrototypeWeek" class="rounded-lg bg-teal-800 text-white px-3 py-2">Đề xuất prototype tuần</button>
                 <button id="openIdeas" class="rounded-lg border border-teal-700 text-teal-200 px-3 py-2">Mở sổ ý tưởng</button>
               </div>
@@ -224,6 +200,8 @@
             <details class="leading-relaxed space-y-2">
               <summary class="cursor-pointer text-teal-200">Cách tính điểm nhóm và chọn prototype</summary>
               <p>Điểm dùng để ưu tiên nghiên cứu, không dự báo khả năng thành công. Radar lấy tối đa 5 nhóm có điểm cao nhất. Khi bằng điểm gốc, ưu tiên độ tin cậy, số game khớp bộ lọc rồi tên cơ chế.</p>
+              <p>Trong mỗi nhóm, một game chỉ tính một lần trên mỗi nền tảng, ưu tiên bảng có mức tăng ngày tốt nhất trong thị trường đã chọn. Game tham khảo lấy bảng có điểm nghiên cứu cao nhất sau lọc nên có thể khác bảng dùng để đếm nhóm. Chỉ đối chiếu hạng trên cùng thị trường, nền tảng, loại bảng và nguồn.</p>
+              <p>Độ khó là nhận định về luật chơi và các trạng thái cần xử lý trong bản thử. Lịch 5 ngày dành cho một người, tối đa 5 ngày công và có thể cần thu gọn so với ngân sách của cả đội. Chưa có ước tính thì điểm vẫn là tạm tính.</p>
               <p><b>Đà tăng · 35 điểm.</b> Đà tăng và chuỗi ngày tăng của các game khớp bộ lọc được tính trung bình rồi quy từ 50 về 15 điểm. Trong cả nhóm, tỷ lệ game tăng so với hôm trước đóng góp tối đa 12 điểm, so với đúng 7 ngày trước tối đa 8 điểm. Thiếu mốc nào thì chưa cộng điểm mốc đó.</p>
               <p><b>Mật độ · 15 điểm.</b> Lấy 15 trừ tỷ lệ phần trăm đã làm tròn của nhóm trong toàn mẫu Top 50, thấp nhất là 0. Điểm tối đa chỉ còn 7 nếu mẫu dưới 50 game, dưới một nửa có nhãn dùng được, nhóm dưới 3 game hoặc có dưới 2 studio xác định được. Thiếu nhãn có thể khiến mật độ trông thấp hơn thực tế.</p>
               <p><b>Độ tin cậy · 25 điểm.</b> Tỷ lệ game trong nhóm có nhãn đã duyệt đóng góp 10 điểm, tỷ lệ có hạng để đối chiếu ngày và tuần mỗi mốc 5 điểm. Các tỷ lệ này và các phép tính đà tăng dùng mẫu số tối thiểu 3 game. Lịch sử Top 50 của các game khớp bộ lọc trong 7 ngày đóng góp 5 điểm theo số hạng ghi nhận được.</p>
@@ -232,7 +210,7 @@
               <p>Từ 3 vòng, lấy số vòng đạt trừ số vòng chưa đạt, nhân với trọng số rồi chia cho số vòng có số liệu (mẫu số tối thiểu 5). Làm tròn từng mục và cộng vào điểm gốc, giới hạn trong 0–100. Khi bằng điểm ưu tiên, giữ thứ tự gốc. Mục tiêu thử khác nhau có thể làm lệch so sánh.</p>
               <p>Gợi ý thử prototype cần ít nhất 70 điểm sau điều chỉnh, độ tin cậy từ 18 điểm, ước tính trong ngân sách, nhãn đã duyệt cho game dẫn đầu và ít nhất nửa nhóm. Cần có tối thiểu 2 game tăng trong ngày và 2 game đối chiếu được với tuần trước. Khi xét kết quả của đội, Radar yêu cầu rà soát nếu quá nửa số vòng vượt một giới hạn có đủ dữ liệu.</p>
             </details>
-            <div id="opportunityList" class="space-y-2 text-slate-300 leading-relaxed"></div>
+            <div id="opportunityList" class="space-y-3 text-slate-300 leading-relaxed"></div>
           </div>
         </div>
         <details id="prototypeIdeas" class="rounded-xl border border-indigo-700/60 bg-slate-950/60 p-4 space-y-3 text-xs text-slate-300 leading-relaxed">
@@ -511,26 +489,45 @@
           </h3>
           <span id="dataHealthBadge" class="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-800 text-slate-300">--</span>
         </div>
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3" id="dataHealthKpis"></div>
+        <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3" id="dataHealthKpis"></div>
         <div class="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
           <div class="flex flex-wrap justify-between gap-2 text-xs">
             <p id="crawlCoverageSummary" class="text-slate-300" role="status">Đang kiểm tra dữ liệu hôm nay...</p>
             <button id="retryMissingCrawlButton" onclick="retryMissingCrawl(event)" class="px-3 py-1 rounded-lg bg-indigo-600 disabled:opacity-40">Crawl lại nguồn lỗi / thiếu</button>
           </div>
-          <p class="text-[11px] text-slate-400">Nguồn thiếu được kiểm tra lại mỗi giờ khi server đang mở và ở lần chạy tác vụ Windows kế tiếp.</p>
+          <p id="crawlSourceRetrySchedule" class="text-[11px] text-slate-400" role="status">Đang đọc lịch kiểm tra nguồn từ server...</p>
           <div id="crawlSourceCoverage" class="text-xs space-y-1" onclick="retryMissingCrawl(event)"></div>
         </div>
         <div>
-          <p class="text-[11px] text-slate-400 mb-1">Số bản ghi snapshot theo ngày (30 ngày) — ô xám là ngày không có dữ liệu</p>
+          <p class="text-[11px] text-slate-400 mb-1">Snapshot lưu theo ngày (30 ngày). Ô xám chưa ghi nhận snapshot; ngày hôm nay vẫn đang diễn ra.</p>
           <div id="dataHealthCoverage" class="flex gap-[3px] items-end h-10"></div>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-xs">
             <thead class="text-slate-400 border-b border-slate-800">
-              <tr><th class="text-left py-2 px-2">Nguồn</th><th class="text-left px-2">Quốc gia</th><th class="text-left px-2">Bảng xếp hạng</th><th class="text-left px-2">Trạng thái</th><th class="text-left px-2">Lần thành công cuối</th><th class="text-right px-2">Số game</th><th class="text-right px-2">Lỗi 7 ngày</th></tr>
+              <tr><th class="text-left py-2 px-2">Nguồn</th><th class="text-left px-2">Quốc gia</th><th class="text-left px-2">Bảng xếp hạng</th><th class="text-left px-2">Trạng thái</th><th class="text-left px-2">Lần đạt yêu cầu cuối</th><th class="text-right px-2">Game lưu / xác nhận</th><th class="text-right px-2">Lỗi 7 ngày</th></tr>
             </thead>
             <tbody id="dataHealthTable" class="divide-y divide-slate-800/60"></tbody>
           </table>
+        </div>
+        <div class="rounded-lg border border-slate-800 p-3 space-y-3 text-xs">
+          <h4 class="font-bold text-white">Đối chiếu độ phủ 30 ngày</h4>
+          <div id="coverageAuditSummary" class="space-y-2 text-slate-300" aria-live="polite">Đang đối chiếu snapshot và xác nhận nguồn...</div>
+          <details class="space-y-2">
+            <summary class="cursor-pointer text-indigo-300">Chi tiết từng ngày · mẫu khám phá được đếm riêng</summary>
+            <div class="overflow-x-auto"><table class="w-full text-left">
+              <thead class="text-slate-400"><tr><th class="p-2">Ngày</th><th class="p-2 text-right">Snapshot</th><th class="p-2 text-right">BXH đủ</th><th class="p-2 text-right">Chưa kiểm chứng</th><th class="p-2 text-right">Chưa khớp</th><th class="p-2 text-right">Lỗi</th><th class="p-2 text-right">Thiếu bằng chứng</th><th class="p-2 text-right">Đổi cấu hình</th><th class="p-2 text-right">Mẫu thu được</th></tr></thead>
+              <tbody id="coverageAuditDaily" class="text-slate-300"></tbody>
+            </table></div>
+          </details>
+          <details class="space-y-2">
+            <summary class="cursor-pointer text-indigo-300">Chi tiết từng nguồn · số ngày theo trạng thái</summary>
+            <div class="overflow-x-auto"><table class="w-full text-left">
+              <thead class="text-slate-400"><tr><th class="p-2">Nguồn</th><th class="p-2 text-right">Có snapshot</th><th class="p-2 text-right">Đạt yêu cầu</th><th class="p-2 text-right">Chưa kiểm chứng</th><th class="p-2 text-right">Chưa khớp</th><th class="p-2 text-right">Lỗi</th><th class="p-2 text-right">Thiếu bằng chứng</th><th class="p-2 text-right">Đổi cấu hình</th><th class="p-2">Ngày quan sát / đạt yêu cầu cuối</th></tr></thead>
+              <tbody id="coverageAuditSources" class="text-slate-300"></tbody>
+            </table></div>
+          </details>
+          <ul id="coverageAuditLimitations" class="list-disc pl-4 space-y-1 text-slate-400"></ul>
         </div>
       </div>
 
@@ -932,7 +929,7 @@
             🎬 Creative Ad Spy & Video Hook Deconstructor
           </h2>
           <p class="text-xs text-slate-300 leading-relaxed">
-            Bóc tách các trường phái Video Ads có tỷ lệ chuyển đổi cao nhất trên các mạng quảng cáo lớn. Cung cấp kịch bản 3 hồi chi tiết từng giây giúp studio sản xuất video quảng cáo triệu view giảm -40% chi phí CPI.
+            Thư viện kịch bản quảng cáo để phát triển ý tưởng và lập thử nghiệm. Chưa có số liệu chiến dịch để xác nhận CTR, CVR hay hiệu quả CPI; tính năng và ưu đãi trong mẫu cần đối chiếu với game thực tế.
           </p>
         </div>
         <div>
@@ -1005,6 +1002,7 @@
       </div>
 
       <!-- Creative Archetypes Grid -->
+      <div id="creativeReferenceContext" class="glass-card p-5 rounded-xl space-y-3 border border-slate-800"></div>
       <div id="creativeArchetypesGrid" class="grid grid-cols-1 md:grid-cols-2 gap-5"></div>
     </div>
 
@@ -1166,15 +1164,15 @@
           <div class="flex items-center gap-2">
             <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-500/20 text-sky-400 border border-sky-500/30 flex items-center gap-1.5">
               <span class="w-2 h-2 rounded-full bg-sky-500 animate-ping"></span>
-              MARKET MATRIX & OPPORTUNITY RADAR
+              THƯ VIỆN GIẢ THUYẾT THIẾT KẾ
             </span>
-            <span class="text-xs text-slate-400">Blue Ocean vs Red Ocean Saturation</span>
+            <span class="text-xs text-slate-400">Blue Ocean · cần kiểm định bằng dữ liệu</span>
           </div>
           <h2 class="text-xl font-extrabold text-white tracking-tight flex items-center gap-2">
-            🌊 Radar Tìm Kiếm Đại Dương Xanh & Thị Phần Bỏ Ngỏ
+            🌊 Blue Ocean · Ý Tưởng Và Bằng Chứng
           </h2>
           <p class="text-xs text-slate-300 leading-relaxed">
-            Phân tích mức độ bão hòa thị trường mobile. Tìm kiếm các thể loại có nhu cầu người chơi cao nhưng ít đối thủ cạnh tranh (Đại dương xanh), cảnh báo Đại dương đỏ đẫm máu, và radar lật đổ các tựa game già cỗi.
+            Các ý tưởng dưới đây chưa có dữ liệu để kết luận nhu cầu, mức cạnh tranh hay doanh thu. Dùng nguồn phương pháp và danh sách dữ liệu còn thiếu để lập kế hoạch nghiên cứu.
           </p>
         </div>
       </div>
@@ -1183,38 +1181,38 @@
       <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div class="glass-card p-4 rounded-xl border border-sky-500/30 bg-sky-950/10">
           <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
-            <span class="text-sky-300 font-semibold">Đại Dương Xanh (Blue Ocean)</span>
+            <span class="text-sky-300 font-semibold">Ý tưởng tham khảo</span>
             <i data-lucide="compass" class="w-4 h-4 text-sky-400"></i>
           </div>
           <div class="text-2xl font-black text-sky-400" id="boStatBlue">--</div>
-          <p class="text-[11px] text-sky-300/60 mt-0.5">Ít đối thủ, tiềm năng doanh thu lớn</p>
+          <p class="text-[11px] text-sky-300/60 mt-0.5">Số giả thuyết trong thư viện</p>
         </div>
 
         <div class="glass-card p-4 rounded-xl border border-emerald-500/30 bg-emerald-950/10">
           <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
-            <span class="text-emerald-300 font-semibold">Thị Trường Ngách Vàng</span>
+            <span class="text-emerald-300 font-semibold">Ngách đã xác minh</span>
             <i data-lucide="gem" class="w-4 h-4 text-emerald-400"></i>
           </div>
           <div class="text-2xl font-black text-emerald-400" id="boStatGolden">--</div>
-          <p class="text-[11px] text-emerald-300/60 mt-0.5">Cộng đồng trung thành, IAP bền vững</p>
+          <p class="text-[11px] text-emerald-300/60 mt-0.5">Chưa có tập bằng chứng đạt yêu cầu</p>
         </div>
 
         <div class="glass-card p-4 rounded-xl border border-rose-500/30 bg-rose-950/10">
           <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
-            <span class="text-rose-300 font-semibold">Đại Dương Đỏ Nguy Hiểm</span>
+            <span class="text-rose-300 font-semibold">Chưa kiểm chứng</span>
             <i data-lucide="alert-octagon" class="w-4 h-4 text-rose-400"></i>
           </div>
           <div class="text-2xl font-black text-rose-400" id="boStatRed">--</div>
-          <p class="text-[11px] text-rose-300/60 mt-0.5">Cực kỳ đẫm máu, chi phí UA đốt tiền</p>
+          <p class="text-[11px] text-rose-300/60 mt-0.5">Cần dữ liệu trước khi phân loại</p>
         </div>
 
         <div class="glass-card p-4 rounded-xl border border-amber-500/30 bg-amber-950/10">
           <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
-            <span class="text-amber-300 font-semibold">Tượng Đài Già Cỗi Dễ Lật Đổ</span>
+            <span class="text-amber-300 font-semibold">Nguồn phương pháp</span>
             <i data-lucide="hourglass" class="w-4 h-4 text-amber-400"></i>
           </div>
           <div class="text-2xl font-black text-amber-400" id="boStatAging">--</div>
-          <p class="text-[11px] text-amber-300/60 mt-0.5">Top game >5 năm tuổi, người chơi chán</p>
+          <p class="text-[11px] text-amber-300/60 mt-0.5">Tài liệu hướng dẫn cách kiểm định</p>
         </div>
       </div>
 
@@ -1254,17 +1252,16 @@
       <!-- Filter Bar -->
       <div class="glass-card p-4 rounded-xl flex items-center justify-between flex-wrap gap-3">
         <div class="flex items-center gap-2 flex-wrap text-xs">
-          <span class="text-slate-400 font-medium">Phân loại thị trường:</span>
+          <span class="text-slate-400 font-medium">Trạng thái bằng chứng:</span>
           <select id="boFilterType" onchange="loadBlueOceanRadar()" class="bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-white focus:outline-none cursor-pointer">
             <option value="all">Tất Cả Phân Khúc</option>
-            <option value="BLUE_OCEAN">🟦 Đại Dương Xanh (Blue Ocean)</option>
-            <option value="GOLDEN_NICHE">🟩 Thị Trường Ngách Vàng (Golden Niche)</option>
-            <option value="RED_OCEAN">🟥 Đại Dương Đỏ (Red Ocean - Tránh Xa)</option>
+            <option value="UNVERIFIED">Giả thuyết chưa kiểm chứng</option>
           </select>
         </div>
       </div>
 
       <!-- Market Niches Grid -->
+      <div id="blueOceanReferenceContext" class="glass-card p-5 rounded-xl space-y-3 border border-slate-800"></div>
       <div id="blueOceanGrid" class="grid grid-cols-1 md:grid-cols-2 gap-5"></div>
 
       <!-- Section: Aging Monopolies Scanner -->
@@ -1273,9 +1270,9 @@
           <div>
             <h3 class="text-base font-bold text-white flex items-center gap-2">
               <i data-lucide="swords" class="w-5 h-5 text-amber-400"></i>
-              Radar Lật Đổ Các Tượng Đài Già Cỗi (Aging Monopolies Scanner)
+              Nghiên cứu đối thủ lâu năm
             </h3>
-            <p class="text-xs text-slate-400 mt-0.5">Danh sách các thương hiệu game mobile đứng top nhiều năm nhưng công nghệ cũ kỹ, mở ra cơ hội soán ngôi cho studio Việt</p>
+            <p class="text-xs text-slate-400 mt-0.5">Cần review, lịch sử cập nhật, dữ liệu người chơi và nhu cầu chưa được đáp ứng; tuổi game không chứng minh khả năng cạnh tranh.</p>
           </div>
         </div>
         <div id="agingMonopoliesGrid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
@@ -2983,6 +2980,7 @@
           <div class="p-2 rounded bg-purple-950/30 border border-purple-500/20 text-[11px] text-purple-200" id="scriptResultHookText">
             --
           </div>
+          <p id="scriptValidationNote" class="text-[11px] text-amber-300"></p>
           <div id="scriptResultSteps" class="space-y-2"></div>
         </div>
       </div>
@@ -4217,7 +4215,7 @@
               <input type="hidden" id="hybridGameIdA" value="steam_1794680">
             </div>
             <div id="hybridCardA" class="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 flex items-center gap-3">
-              <img id="hybridIconA" src="https://cdn.akamai.steamstatic.com/steam/apps/1794680/header.jpg" class="w-10 h-10 rounded-lg object-cover bg-slate-800" onerror="this.src='https://placehold.co/40x40/1e293b/white?text=A'">
+              <img id="hybridIconA" src="https://cdn.akamai.steamstatic.com/steam/apps/1794680/header.jpg" class="w-10 h-10 rounded-lg object-cover bg-slate-800" onerror="this.onerror=null;this.src='/static/radar.svg'">
               <div class="min-w-0 flex-1">
                 <h4 id="hybridTitleA" class="text-xs font-bold text-white truncate">Vampire Survivors</h4>
                 <p id="hybridGenreA" class="text-[10px] text-violet-300 truncate">Roguelite / Bullet Hell • poncle</p>
@@ -4248,7 +4246,7 @@
               <input type="hidden" id="hybridGameIdB" value="gp_com.king.candycrushsaga">
             </div>
             <div id="hybridCardB" class="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 flex items-center gap-3">
-              <img id="hybridIconB" src="https://play-lh.googleusercontent.com/4h_R-zXbLw0Q7i7e36Jq3r-V8x_9" class="w-10 h-10 rounded-lg object-cover bg-slate-800" onerror="this.src='https://placehold.co/40x40/1e293b/white?text=B'">
+              <img id="hybridIconB" src="https://play-lh.googleusercontent.com/4h_R-zXbLw0Q7i7e36Jq3r-V8x_9" class="w-10 h-10 rounded-lg object-cover bg-slate-800" onerror="this.onerror=null;this.src='/static/radar.svg'">
               <div class="min-w-0 flex-1">
                 <h4 id="hybridTitleB" class="text-xs font-bold text-white truncate">Candy Crush Saga</h4>
                 <p id="hybridGenreB" class="text-[10px] text-indigo-300 truncate">Match-3 Puzzle • King Studio</p>
@@ -4406,7 +4404,7 @@
             <label class="flex items-center gap-2.5 cursor-pointer">
               <input type="checkbox" id="alertEnableBreakout" class="rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-0">
               <span class="text-slate-300">Bắn thông báo khẩn cấp khi có game tăng vọt thứ hạng ≥</span>
-              <input type="number" id="alertThreshold" value="15" min="5" max="50" class="w-16 bg-slate-950 border border-slate-700 rounded px-2 py-0.5 text-center text-white">
+              <input type="number" id="alertThreshold" value="15" min="1" max="1000" class="w-16 bg-slate-950 border border-slate-700 rounded px-2 py-0.5 text-center text-white">
               <span class="text-slate-400">bậc so với ngày liền trước, không báo lại cùng game trong</span>
               <input type="number" id="alertCooldownDays" value="3" min="1" max="30" class="w-16 bg-slate-950 border border-slate-700 rounded px-2 py-0.5 text-center text-white">
               <span class="text-slate-400">ngày</span>
@@ -4414,7 +4412,7 @@
             <label class="flex items-center gap-2.5 cursor-pointer flex-wrap">
               <input type="checkbox" id="alertEnableSustained" class="rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-0">
               <span class="text-slate-300">Báo <b>Bứt phá bền vững</b>: game tăng ≥</span>
-              <input type="number" id="alertSustainedGain" value="10" min="3" max="100" class="w-16 bg-slate-950 border border-slate-700 rounded px-2 py-0.5 text-center text-white">
+              <input type="number" id="alertSustainedGain" value="10" min="1" max="1000" class="w-16 bg-slate-950 border border-slate-700 rounded px-2 py-0.5 text-center text-white">
               <span class="text-slate-400">bậc đều đặn trong</span>
               <input type="number" id="alertSustainedWindow" value="7" min="3" max="30" class="w-16 bg-slate-950 border border-slate-700 rounded px-2 py-0.5 text-center text-white">
               <span class="text-slate-400">ngày gần nhất</span>
@@ -4444,6 +4442,8 @@
             </label>
           </div>
         </div>
+
+        {% include 'alert_tuning.html' %}
 
         <!-- Alert history -->
         <div class="p-5 rounded-xl bg-slate-900/60 border border-slate-800 space-y-3">
@@ -4521,6 +4521,7 @@
             <i data-lucide="copy" class="w-4 h-4"></i> Sao chép Markdown
           </button>
           <button id="downloadPrototypeWeek" hidden disabled class="bg-teal-700 hover:bg-teal-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-50">Tải báo cáo .md</button>
+          <button id="downloadWeeklyPdf" onclick="downloadWeeklyReportPdf()" hidden disabled class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-50">Tải PDF tuần</button>
           <button id="reportExcel" onclick="downloadExcel()" class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium">
             <i data-lucide="download" class="w-4 h-4"></i> Tải Excel
           </button>
@@ -4547,6 +4548,7 @@
         </p>
       </div>
 
+      {% include 'calibration_import.html' %}
       <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
         <form id="calibForm" class="glass-card p-4 rounded-xl space-y-3 text-xs" onsubmit="submitCalibrationPoint(event)">
           <h3 class="text-sm font-bold text-white">Thêm điểm dữ liệu thật</h3>
@@ -5518,7 +5520,7 @@
             </div>
             <div class="flex items-center gap-3">
               <div class="text-right">
-                <span class="text-xs text-slate-400">Đánh giá TB:</span>
+                <span id="reviewsRatingLabel" class="text-xs text-slate-400">Đánh giá TB:</span>
                 <span id="reviewsAvgRating" class="text-base font-bold text-amber-400 ml-1">-- ⭐</span>
               </div>
             </div>
@@ -5527,9 +5529,9 @@
           <!-- Multi-color Sentiment Progress Bar -->
           <div class="space-y-1.5">
             <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden flex">
-              <div id="sentimentBarPos" class="bg-emerald-500 h-full transition-all duration-500" style="width: 60%" title="Tích cực"></div>
-              <div id="sentimentBarNeu" class="bg-amber-500 h-full transition-all duration-500" style="width: 15%" title="Trung lập"></div>
-              <div id="sentimentBarNeg" class="bg-rose-500 h-full transition-all duration-500" style="width: 25%" title="Tiêu cực"></div>
+              <div id="sentimentBarPos" class="bg-emerald-500 h-full transition-all duration-500" style="width: 0%" title="Tích cực"></div>
+              <div id="sentimentBarNeu" class="bg-amber-500 h-full transition-all duration-500" style="width: 0%" title="Trung lập"></div>
+              <div id="sentimentBarNeg" class="bg-rose-500 h-full transition-all duration-500" style="width: 0%" title="Tiêu cực"></div>
             </div>
             <div class="flex items-center justify-between text-[11px]">
               <span class="text-emerald-400 font-semibold" id="sentimentPosLabel">🟢 Tích cực: --%</span>
@@ -5836,14 +5838,16 @@
   <script src="/static/js/prototype-performance.js?v=20261229-3"></script>
   <script src="/static/js/prototype-unity.js?v=20261229-1"></script>
   <script src="/static/js/prototype-gdd.js?v=20261229-4"></script>
-  <script src="/static/js/prototype-ideas.js?v=20261229-4"></script>
+  <script src="/static/js/opportunity-radar.js?v=20261231"></script>
+  <script src="/static/js/prototype-ideas.js?v=20261231"></script>
   <script src="/static/js/weekly-prototypes.js"></script>
-  <script src="/static/js/market.js?v=20261229-3"></script>
+  <script src="/static/js/market.js?v=20261231"></script>
   <script src="/static/js/watchlist-radar.js"></script>
   <script src="/static/js/gameplay-classifier.js"></script>
   <script src="/static/js/game-modal.js?v=20261225-3"></script>
   <script src="/static/js/compare.js"></script>
   <script src="/static/js/settings.js"></script>
+  <script src="/static/js/alert-tuning.js"></script>
   <script src="/static/js/growth-tools.js"></script>
   <script src="/static/js/economy-tools.js"></script>
   <script src="/static/js/producer-tools.js"></script>

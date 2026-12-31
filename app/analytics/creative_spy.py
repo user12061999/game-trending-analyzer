@@ -1,29 +1,26 @@
-"""Creative Ad Spy & Video Hook Deconstructor for Mobile Games.
+"""Illustrative mobile ad concepts and script drafting.
 
-Analyzes winning mobile UA video ad archetypes across TikTok, Facebook, Unity, AppLovin.
+Templates are editorial hypotheses; effectiveness has not been measured.
 Provides detailed second-by-second storyboards and custom ad script generation for game studios.
 """
 
-import json
 import logging
 from typing import Dict, Any, List, Optional
+from app.analytics.reference_sources import reference_context
 
 logger = logging.getLogger(__name__)
 
-# Winning Mobile Ad Creative Archetypes Database
+# Editorial concepts for testing, without measured campaign benchmarks.
 CREATIVE_ARCHETYPES: List[Dict[str, Any]] = [
     {
         "id": "rage_bait_fail",
         "title": "Fail-Ad / Rage-Bait (Chơi Ngớ Ngẩn Gây Ức Chế)",
         "genre": "Casual / Puzzle / Strategy",
         "target_networks": ["TikTok", "Meta (Facebook/Instagram)", "Unity Ads"],
-        "avg_ctr": "4.8%",
-        "avg_cvr": "34.2%",
-        "cpi_impact": "Giảm -40% CPI nhờ lượng click tò mò cực cao",
         "primary_hook_type": "Kích thích sự tự ái và lòng kiêu hãnh của người xem",
         "description": "Video mô phỏng một 'tay mơ' liên tục đưa ra những lựa chọn ngớ ngẩn trước bài toán đơn giản (ví dụ: kéo chốt nhầm chỗ khiến dung nham đổ vào người, hoặc chọn cửa chia đôi quân lính). Kết thúc bằng màn thua tức tưởi khiến người xem muốn nhảy vào tự tay chơi để chứng minh mình thông minh hơn.",
         "storyboard": {
-            "hook_0_3s": "Hiển thị câu đố cực kỳ rõ ràng kèm dòng chữ: 'Chỉ 1% người chơi IQ trên 120 mới qua được màn này!' Ngón tay ảo bắt đầu do dự.",
+            "hook_0_3s": "Hiển thị câu đố cực kỳ rõ ràng kèm dòng chữ: 'Bạn sẽ giải câu đố này thế nào?' Ngón tay ảo bắt đầu do dự.",
             "action_3_12s": "Ngón tay chọn phương án sai hiển nhiên (ví dụ: kéo chốt nhốt quái vật nhưng lại thả quái vật vào căn phòng nhân vật chính). Nhân vật chính kêu thét hài hước.",
             "cta_12_18s": "Màn hình rung lắc hiện chữ 'DEFEAT' màu đỏ to đùng. Mũi tên chỉ vào nút tải về kèm thông điệp: 'Bạn có thông minh hơn tên ngốc này không? Tải ngay để thử sức!'"
         },
@@ -35,9 +32,6 @@ CREATIVE_ARCHETYPES: List[Dict[str, Any]] = [
         "title": "Mob Runner / Door Multiplier (Gom Quân Cửa Nhân Số Lượng)",
         "genre": "Action / Casual / SLG",
         "target_networks": ["TikTok", "AppLovin", "Unity Ads"],
-        "avg_ctr": "5.2%",
-        "avg_cvr": "38.5%",
-        "cpi_impact": "Giảm -45% CPI, cực kỳ hiệu quả kéo tệp Gen Z",
         "primary_hook_type": "Thỏa mãn cảm giác đám đông và cấp số nhân (Oddly Satisfying)",
         "description": "Nhân vật xuất phát với 1 xạ thủ nhỏ bé, chạy qua các cánh cổng có phép tính (+10, x2, x5). Đội quân nhân bản ào ạt như thác lũ, quét sạch quái vật trên đường đi. Cảm giác nhìn con số nhảy vọt tạo khoái cảm thị giác cực mạnh (Dopamine rush).",
         "storyboard": {
@@ -53,9 +47,6 @@ CREATIVE_ARCHETYPES: List[Dict[str, Any]] = [
         "title": "Gacha Flex & Giftcode Bomb (Mở Rương Nổ Hũ & Tặng Mã Code)",
         "genre": "RPG / Anime Gacha / Thẻ Tướng",
         "target_networks": ["TikTok", "Meta (Facebook)", "YouTube Shorts"],
-        "avg_ctr": "4.1%",
-        "avg_cvr": "31.0%",
-        "cpi_impact": "Thu hút tệp người chơi chịu chi (Whales & Dolphins) với LTV cao",
         "primary_hook_type": "Kích thích lòng tham phần thưởng tân thủ và cảm giác mở thưởng (Unboxing)",
         "description": "Video tập trung hoàn toàn vào hoạt cảnh quay tướng gacha hào nhoáng. Hiệu ứng ánh sáng vàng kim/cầu vồng bùng nổ, liên tục nổ ra các tướng cấp SSR/UR hiếm nhất game, kèm mã code tân thủ nhấp nháy trên màn hình.",
         "storyboard": {
@@ -71,9 +62,6 @@ CREATIVE_ARCHETYPES: List[Dict[str, Any]] = [
         "title": "Level 1 Crook vs Level 100 Boss (Tiến Hóa Cấp Độ Thần Tốc)",
         "genre": "RPG / Survival / Action / MMORPG",
         "target_networks": ["Meta (Facebook)", "TikTok", "AppLovin"],
-        "avg_ctr": "4.5%",
-        "avg_cvr": "32.8%",
-        "cpi_impact": "Giảm -35% CPI, kích thích khao khát thăng tiến (Progression Fantasy)",
         "primary_hook_type": "Tâm lý muốn trở nên hùng mạnh và đánh bại kẻ bắt nạt",
         "description": "Chia đôi màn hình hoặc dòng thời gian: Bên trái/Ban đầu là Level 1 mặc áo rách bị quái vật đánh bay; Bên phải/Sau 10 phút là Level 99 mặc giáp vàng cưỡi rồng lửa, tung một đòn quét sạch bản đồ.",
         "storyboard": {
@@ -89,9 +77,6 @@ CREATIVE_ARCHETYPES: List[Dict[str, Any]] = [
         "title": "UGC Skit & Real-Life Drama (Tình Huống Hài Kịch TikTok Đời Thực)",
         "genre": "Casual / Party / PvP / Strategy",
         "target_networks": ["TikTok", "YouTube Shorts", "Instagram Reels"],
-        "avg_ctr": "5.6%",
-        "avg_cvr": "41.0%",
-        "cpi_impact": "Tỷ lệ giữ chân người xem (Watch Time) cao nhất nhờ cảm giác đời thực",
         "primary_hook_type": "Tò mò về câu chuyện đời thực của người khác (Storytelling)",
         "description": "Diễn viên quay camera trước theo phong cách TikTok chân thực. Ví dụ: Bạn gái giận dỗi vì người yêu chơi game quá giỏi, hoặc sếp cá cược với nhân viên bằng một trận solo PvP nếu thua sẽ được tăng lương.",
         "storyboard": {
@@ -105,13 +90,18 @@ CREATIVE_ARCHETYPES: List[Dict[str, Any]] = [
 ]
 
 class CreativeSpy:
-    """Provides mobile ad intelligence, archetype benchmarking, and script generator."""
+    """Illustrative ad concepts; campaign effectiveness remains unmeasured."""
 
     def __init__(self):
         self.archetypes = [{**a, "avg_ctr": "N/A", "avg_cvr": "N/A",
                             "cpi_impact": "Chưa có dữ liệu chiến dịch để đo hiệu quả.",
-                            "source_url": None, "last_verified_at": None, "data_source": "reference_template"}
+                            "production_cost": "Cần lập dự toán theo asset và nhân lực thực tế",
+                            "source_url": None, "last_verified_at": None, "data_source": "reference_template",
+                            "evidence_status": "unverified_hypothesis"}
                            for a in CREATIVE_ARCHETYPES]
+
+    def get_reference_context(self):
+        return reference_context('creative')
 
     def get_all_archetypes(self, genre: Optional[str] = None, network: Optional[str] = None) -> List[Dict[str, Any]]:
         """Filters creative archetypes by target genre or ad network."""
@@ -130,35 +120,35 @@ class CreativeSpy:
         return None
 
     def generate_custom_ad_script(self, game_title: str, genre: str = "RPG", target_network: str = "TikTok") -> Dict[str, Any]:
-        """Generates a tailored 20-second high-conversion video ad script for a specific mobile game."""
+        """Draft a concept for validation against the actual game's features."""
         clean_title = game_title or "Tựa Game Mobile Của Bạn"
         clean_genre = genre or "RPG"
 
         if "puzzle" in clean_genre.lower() or "casual" in clean_genre.lower():
             chosen_archetype = "Rage-Bait Fail Ad (Chơi ngớ ngẩn gây ức chế)"
-            hook = f"Hiển thị câu đố sinh tồn hóc búa với dòng chữ giật gân: 'Chỉ 2% người chơi qua được màn 5 của {clean_title}!'."
+            hook = f"Hiển thị một câu đố thực sự có trong {clean_title}, với dòng chữ: 'Bạn sẽ chọn cách nào?'."
             action = "Bàn tay ảo chọn sai phương án, nhân vật bị rơi xuống bẫy nước hài hước. Nhạc nền giật gân dừng đột ngột."
             cta = f"Màn hình hiện 'BẠN CÓ DÁM THỬ?'. Tải {clean_title} ngay trên App Store & Google Play!"
-            hook_text = "99% Người Chơi Đều Bị Đánh Lừa Ở Màn Này!"
+            hook_text = "Bạn sẽ giải câu đố này thế nào?"
         elif "shoot" in clean_genre.lower() or "action" in clean_genre.lower():
             chosen_archetype = "Mob Multiplier / Survival Bullet Storm"
             hook = f"Nhân vật chính trong {clean_title} bị vây ráp bởi 10.000 quái vật zombie bủa vây."
             action = "Lao qua cổng 'x10 Hỏa Lực', súng nâng cấp thành bão plasma quét sạch toàn bộ bản đồ trong 5 giây mãn nhãn."
-            cta = f"Tải {clean_title} ngay để nhận Gói Tiếp Tế Bão Lửa miễn phí!"
+            cta = f"Khám phá {clean_title}; thay cảnh chiến đấu bằng gameplay thực tế của game."
             hook_text = "Sống Sót Qua 10.000 Con Quái Vật Trong 20 Giây!"
         else: # Default RPG / Strategy
             chosen_archetype = "Gacha Flex & Giftcode Explosion"
-            hook = f"Hiệu ứng ánh sáng hoàng kim rực rỡ bùng nổ trên nền nhạc bass drop: '{clean_title} KHAI MỞ SERVER MỚI!'."
-            action = "Chuỗi quay 10 vé nổ liền 3 Tướng Thần Thoại SSR 5 sao với đồ họa chiêu thức 3D đỉnh cao. Mã code 'TANTHU888' hiện sáng rực rỡ."
-            cta = f"Nhập code 'TANTHU888' nhận ngay 100 Vé Quay & 10.000 Kim Cương khi tải {clean_title} hôm nay!"
-            hook_text = "Tặng Miễn Phí 100 Lượt Quay Tướng SSR Cho Tân Thủ!"
+            hook = f"Giới thiệu nhân vật và thử thách thực sự có trong {clean_title}."
+            action = "Minh họa một lượt chơi và tiến trình nhân vật; chỉ dùng phần thưởng, xác suất và tính năng đã được xác nhận."
+            cta = f"Tìm hiểu {clean_title} trên trang cửa hàng của game."
+            hook_text = "Bạn sẽ xây đội hình như thế nào?"
 
         return {
             "game_title": clean_title,
             "genre": clean_genre,
             "target_network": target_network,
             "recommended_archetype": chosen_archetype,
-            "duration": "20 giây (Chuẩn TikTok & Reels)",
+            "duration": "20 giây (bản nháp giả định)",
             "on_screen_hook_text": hook_text,
             "script_steps": [
                 {
@@ -176,13 +166,16 @@ class CreativeSpy:
                 {
                     "timeline": "00:14 - 00:20 (Call To Action - CTA)",
                     "visual": cta,
-                    "audio": "Giọng lồng tiếng (Voiceover) hào hứng: 'Tải ngay hôm nay để nhận trọn bộ quà tân thủ!', tiếng click tải về vang lên.",
-                    "overlay_text": f"👉 Bấm Link Dưới Để Tải {clean_title} Miễn Phí!"
+                    "audio": "Voiceover giới thiệu lời kêu gọi hành động đã xác minh với trang cửa hàng.",
+                    "overlay_text": f"Tìm hiểu {clean_title} trên cửa hàng"
                 }
             ],
             "estimated_kpis": {
-                "expected_ctr": "4.5% - 5.5%",
-                "expected_cvr": "32% - 38%",
-                "cpi_saving": "Tiết kiệm ~35% ngân sách marketing so với video thông thường"
-            }
+                "expected_ctr": None,
+                "expected_cvr": None,
+                "cpi_saving": None
+            },
+            "data_source": "generated_template",
+            "reference_context": self.get_reference_context(),
+            "validation_note": "Bản nháp giả định. Kiểm tra gameplay, phần thưởng, ưu đãi và nội dung cửa hàng trước khi sản xuất. Chưa đo CTR/CVR/CPI.",
         }

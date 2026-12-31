@@ -48,7 +48,9 @@ class RevenueEstimator:
         r1 = TIER_GROSSING_BENCHMARK.get(country_key, TIER_GROSSING_BENCHMARK["default"])
 
         # If not on top grossing (e.g. top free), scale down revenue based on ad-monetization/casual baseline
-        if ranking_type == "top_free":
+        # Keep the full chart scope for calibration; only the model formula shares
+        # the free/grossing definition between native and external chart records.
+        if ranking_type.removeprefix("external_") == "top_free":
             # Free games make revenue mostly from ads & small IAPs
             daily_rev = int(r1 * 0.12 * (rank ** -0.75))
         else:
@@ -87,7 +89,7 @@ class RevenueEstimator:
         country_key = country.lower() if country else "us"
         d1 = TIER_DOWNLOADS_BENCHMARK.get(country_key, TIER_DOWNLOADS_BENCHMARK["default"])
 
-        if ranking_type == "top_grossing":
+        if ranking_type.removeprefix("external_") == "top_grossing":
             # Grossing games still get sustained organic installs
             daily_installs = int(d1 * 0.25 * (rank ** -0.80))
         else:

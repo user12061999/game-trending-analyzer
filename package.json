@@ -1,0 +1,13 @@
+{
+  "name": "game-trending-analyzer-frontend",
+  "private": true,
+  "scripts": {
+    "build:frontend": "node scripts/build_frontend.mjs",
+    "check:frontend": "node scripts/build_frontend.mjs --check"
+  },
+  "devDependencies": {
+    "chart.js": "4.6.1",
+    "lucide": "1.77.0",
+    "tailwindcss": "3.4.17"
+  }
+}

@@ -9,6 +9,7 @@ let currentActiveModalGameDesc = "";
 let currentActiveModalHistory = [];
 let modalRequestId = 0;
 let currentModalSubTab = "deconstruct";
+let reviewsRequestId = 0;
 
 function switchModalSubTab(tabName) {
   currentModalSubTab = tabName;
@@ -70,12 +71,38 @@ function switchModalSubTab(tabName) {
   lucide.createIcons();
 }
 
+function clearReviewAnalysis(message) {
+  document.getElementById('reviewsMetaSummary').innerText = message;
+  document.getElementById('reviewsAvgRating').innerText = '--';
+  for (const [key, label] of [['Pos', '🟢 Tích cực'], ['Neu', '🟡 Trung lập'], ['Neg', '🔴 Tiêu cực']]) {
+    document.getElementById(`sentimentBar${key}`).style.width = '0%';
+    document.getElementById(`sentiment${key}Label`).innerText = `${label}: --`;
+  }
+  const empty = '<p class="text-[11px] text-slate-500">Chưa có dữ liệu đánh giá thật để phân tích.</p>';
+  document.getElementById('churnDriversList').innerHTML = empty;
+  document.getElementById('retentionHooksList').innerHTML = empty;
+  document.getElementById('sampleReviewsGrid').replaceChildren();
+  document.getElementById('attackCoreOpportunity').innerText = '--';
+  document.getElementById('attackStepsList').replaceChildren();
+  document.getElementById('attackMarketingHook').innerText = '';
+}
+
 async function loadModalReviews(gameId, title, platform) {
+  const requestId = ++reviewsRequestId;
+  const modalId = modalRequestId;
+  const isCurrent = () => requestId === reviewsRequestId && modalId === modalRequestId;
   const metaSum = document.getElementById('reviewsMetaSummary');
-  metaSum.innerText = 'Đang quét và phân tích đánh giá từ người chơi...';
+  clearReviewAnalysis('Đang tải và phân tích đánh giá từ người chơi...');
+  document.getElementById('reviewsRatingLabel').innerText = 'Đánh giá:';
   try {
     const res = await fetch(`/api/mobile/reviews/${encodeURIComponent(gameId)}?title=${encodeURIComponent(title || '')}&platform=${encodeURIComponent(platform || 'mobile')}`);
+    if (!res.ok) throw new Error('Không tải được đánh giá từ máy chủ. Hãy mở lại mục Review để thử lại.');
     const data = await res.json();
+    if (!isCurrent()) return;
+    if (data.status !== 'ok') {
+      clearReviewAnalysis(data.message || 'Không tải được dữ liệu đánh giá.');
+      return;
+    }
 
     const s = data.sentiment || {};
     const pos = s.positive_percentage || 0;
@@ -92,22 +119,10 @@ async function loadModalReviews(gameId, title, platform) {
     const hooksList = document.getElementById('retentionHooksList');
     const reviewsGrid = document.getElementById('sampleReviewsGrid');
 
-    if (data.status === 'no_reviews') {
-      metaSum.innerText = `⚠️ ${data.message}`;
-      document.getElementById('reviewsAvgRating').innerText = '--';
-      const empty = '<p class="text-[11px] text-slate-500">Không có dữ liệu đánh giá thật để phân tích.</p>';
-      churnList.innerHTML = empty;
-      hooksList.innerHTML = empty;
-      reviewsGrid.innerHTML = '';
-      document.getElementById('attackCoreOpportunity').innerText = '--';
-      document.getElementById('attackStepsList').innerHTML = '';
-      document.getElementById('attackMarketingHook').innerText = '';
-      return;
-    }
-
     metaSum.innerText = `Dựa trên ${data.total_reviews_analyzed} đánh giá mới nhất từ ${data.review_source || 'store'}. `
-      + 'Tỷ lệ mỗi nhóm = số đánh giá có nhắc tới nhóm đó (theo từ khóa).';
-    document.getElementById('reviewsAvgRating').innerText = `${data.average_rating} ⭐`;
+      + 'Tỷ lệ mỗi nhóm = số đánh giá có nhắc tới nhóm đó (theo từ khóa). ' + (data.note || '');
+    document.getElementById('reviewsRatingLabel').innerText = data.is_steam_vote_mapping ? 'Khuyên chơi:' : 'Đánh giá TB:';
+    document.getElementById('reviewsAvgRating').innerText = data.is_steam_vote_mapping ? `${pos}%` : `${data.average_rating} ⭐`;
 
     churnList.innerHTML = (data.churn_drivers || []).map(c => {
       let badge = 'bg-amber-500/20 text-amber-400 border-amber-500/30';
@@ -148,16 +163,17 @@ async function loadModalReviews(gameId, title, platform) {
       return `
         <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px] space-y-1">
           <div class="flex items-center justify-between">
-            <span class="${starColor} font-bold">⭐ ${Number(r.rating)}/5${r.title ? ' - ' + escHtml(r.title) : ''}</span>
+            <span class="${starColor} font-bold">${data.is_steam_vote_mapping ? (r.rating >= 4 ? '👍 Khuyên chơi' : '👎 Không khuyên chơi') : `⭐ ${Number(r.rating)}/5`}${!data.is_steam_vote_mapping && r.title ? ' - ' + escHtml(r.title) : ''}</span>
             <span class="text-[10px] text-slate-500">${escHtml(r.author || 'User')}${r.version ? ' (' + escHtml(r.version) + ')' : ''}</span>
           </div>
           <p class="text-slate-300 leading-snug line-clamp-3">${escHtml(r.content)}</p>
+          ${/^https:\/\/(steamcommunity\.com|store\.steampowered\.com)\//.test(r.source_url || '') ? `<a href="${escHtml(r.source_url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-300 underline">Xem nguồn Steam</a>` : ''}
         </div>`;
     }).join('');
 
     lucide.createIcons();
   } catch (err) {
-    console.error("Error loading reviews:", err);
+    if (isCurrent()) clearReviewAnalysis('Không tải được đánh giá. Hãy mở lại mục Review để thử lại.');
   }
 }
 
@@ -223,7 +239,15 @@ async function loadModalLiveOps(gameId, title) {
 
     const evtBadge = document.getElementById('liveopsEventTypeBadge');
     evtBadge.innerText = data.primary_event_type || 'Bản cập nhật';
-    evtBadge.className = `px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-${data.event_color || 'rose'}-500/20 text-${data.event_color || 'rose'}-400 border border-${data.event_color || 'rose'}-500/30`;
+    // Complete class names let the offline Tailwind build include every event color.
+    const eventColors = {
+      indigo: 'bg-indigo-500/20 text-indigo-400 border-indigo-500/30',
+      rose: 'bg-rose-500/20 text-rose-400 border-rose-500/30',
+      amber: 'bg-amber-500/20 text-amber-400 border-amber-500/30',
+      purple: 'bg-purple-500/20 text-purple-400 border-purple-500/30',
+      emerald: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
+    };
+    evtBadge.className = `px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${eventColors[data.event_color] || eventColors.rose}`;
 
     document.getElementById('liveopsReleaseNotes').innerText = data.release_notes || 'Không có mô tả chi tiết.';
 
